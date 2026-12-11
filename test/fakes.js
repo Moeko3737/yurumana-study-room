@@ -53,7 +53,16 @@ export function fakeRoomCtx() {
   const sockets = [];
   return {
     sockets,
-    storage: { sql: fakeSql() },
+    storage: {
+      sql: fakeSql(),
+      alarm: null,
+      setAlarm(t) {
+        this.alarm = t;
+      },
+      deleteAlarm() {
+        this.alarm = null;
+      },
+    },
     acceptWebSocket(ws, tags) {
       ws.tags = tags;
       sockets.push(ws);

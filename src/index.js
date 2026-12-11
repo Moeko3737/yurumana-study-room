@@ -79,6 +79,10 @@ export class Room extends DurableObject {
     this.core.close(ws);
   }
 
+  alarm() {
+    this.core.alarm();
+  }
+
   updateProfile(userId, name, icon) {
     this.core.updateProfile(userId, name, icon);
   }

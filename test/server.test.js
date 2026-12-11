@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { applyAction, newMember, cleanLine } from "../src/room-logic.js";
-import { RoomCore } from "../src/room-core.js";
+import { RoomCore, EMPTY_CLEAR_MS } from "../src/room-core.js";
 import { AccountsStore } from "../src/accounts-store.js";
 import { livekitToken } from "../src/livekit.js";
 import { occurrences, isValidOcc, tokyoDate, classId } from "../public/js/live.js";
@@ -443,4 +443,36 @@ test("応援：デモ部屋の架空の人にも押せる", () => {
   room.accept(a, alice, "demo");
   room.message(a, JSON.stringify({ t: "cheer", to: "npc-1" }));
   assert.equal(a.last("update").member.cheers[0].uid, "u-alice");
+});
+
+test("チャット：誰もいなくなって3時間たったら消える。その前に人が来たら消えない", () => {
+  const ctx = fakeRoomCtx();
+  const room = new RoomCore(ctx);
+  const a = new FakeSocket();
+  room.accept(a, alice, "main");
+  room.message(a, JSON.stringify({ t: "chat", ch: "all", text: "明日もいるね" }));
+  room.close(a);
+  a.closed = { code: 1000 };
+  assert.ok(Math.abs(ctx.storage.alarm - (Date.now() + EMPTY_CLEAR_MS)) < 1000);
+
+  // 3時間たつ前に人が来たら、予定は取り消し
+  const b = new FakeSocket();
+  room.accept(b, bob, "main");
+  assert.equal(ctx.storage.alarm, null);
+  assert.equal(b.sent[0].chat.all.length, 1);
+  room.close(b);
+  b.closed = { code: 1000 };
+
+  // 予定の時刻：誰もいないので消える
+  room.alarm();
+  const c = new FakeSocket();
+  room.accept(c, { id: "u-c", name: "しー", icon: "/x" }, "main");
+  assert.equal(c.sent[0].chat.all.length, 0);
+
+  // 誰かいるときに予定の時刻が来ても消さない
+  room.message(c, JSON.stringify({ t: "chat", ch: "all", text: "こんばんは" }));
+  room.alarm();
+  const d = new FakeSocket();
+  room.accept(d, { id: "u-d", name: "でぃー", icon: "/x" }, "main");
+  assert.equal(d.sent[0].chat.all.length, 1);
 });

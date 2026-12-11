@@ -12,6 +12,7 @@ const STATS_DAYS = 400; // 記録は1年ちょっと残す
 
 const CHAT_KEEP_MS = 24 * 60 * 60 * 1000; // チャットは24時間で消える（保存期間は仮）
 const CHAT_KEEP_COUNT = 50; // 1チャンネルあたり最新50件まで
+export const EMPTY_CLEAR_MS = 3 * 60 * 60 * 1000; // 誰もいなくなって3時間たったら、チャットを消す
 
 export class RoomCore {
   constructor(ctx, classes = LIVE_CLASSES) {
@@ -200,6 +201,8 @@ export class RoomCore {
     }
 
     this.ctx.acceptWebSocket(ws, [profile.id]);
+    // 人が来たので、チャットを消す予定は取りやめ
+    this.ctx.storage.deleteAlarm?.();
     const member = newMember(profile, this.sockets().length);
     // fresh: 入ったばかり。最初のメッセージでだけ「元の場所に戻す」を受け付ける
     ws.serializeAttachment({ member, kind, connId: crypto.randomUUID(), fresh: true });
@@ -326,6 +329,8 @@ export class RoomCore {
     // 同じ人がまだ別の接続で部屋にいるなら「退室」は知らせない
     const stillHere = this.sockets().some((s) => s.deserializeAttachment().member.id === att.member.id);
     if (!stillHere) this.broadcast({ t: "leave", id: att.member.id });
+    // 最後の1人が出たら、3時間後にチャットを消す予定を入れる
+    if (this.sockets().length === 0) this.ctx.storage.setAlarm?.(Date.now() + EMPTY_CLEAR_MS);
   }
 
   // プロフィールが変わったら、部屋にいる人の表示も変える
@@ -355,6 +360,12 @@ export class RoomCore {
     this.ctx.storage.sql.exec("DELETE FROM study_log WHERE uid = ?", userId);
     this.ctx.storage.sql.exec("DELETE FROM cheer WHERE uid = ? OR target = ?", userId, userId);
     this.broadcast({ t: "purge", uid: userId });
+  }
+
+  // 予定の時刻になったとき：まだ誰もいなければ、チャットを消す
+  alarm() {
+    if (this.sockets().length > 0) return;
+    this.ctx.storage.sql.exec("DELETE FROM chat");
   }
 
   isInArea(userId, area) {
