@@ -4,6 +4,10 @@ import { AREAS, SEATS, ROOM_W, ROOM_H, areaAt, areaInfo, clampPos } from "./layo
 import { Voice } from "./voice.js";
 import { api, toast } from "./util.js";
 import { occurrences, tokyoDate, hhmm, dayLabel } from "./live.js";
+import { findPath, isFree, crossesWall } from "./walls.js";
+
+const SIT_SNAP = 24; // 椅子にこれだけ近づいて止まったら座る
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const h = (tag, cls, text) => {
@@ -44,6 +48,7 @@ export class RoomView {
     this.myArea = null;
     this.keys = new Set();
     this.lastLocalMove = 0;
+    this.walkToken = 0;
     this.speakers = new Set();
     this.voiceState = "off";
     this.bannerHidden = false;
@@ -267,6 +272,11 @@ export class RoomView {
       }
       case "join":
       case "update":
+        if (data.force) {
+          this.walkToken++; // 歩いている途中なら止める
+          this.lastLocalMove = 0;
+    this.walkToken = 0;
+        }
         this.upsert(data.member);
         this.renderPeople();
         this.renderSeats();
@@ -364,9 +374,9 @@ export class RoomView {
     this.on(this.room, "click", (e) => {
       if (e.target.closest(".board-btn")) return this.openSchedule();
       const seatEl = e.target.closest(".seat");
-      if (seatEl) return this.askSit(seatEl.dataset.seat);
+      if (seatEl) return this.goToSeat(seatEl.dataset.seat);
       const p = this.toLogical(e.clientX, e.clientY);
-      this.moveTo(p.x, p.y);
+      this.walkTo(p.x, p.y);
     });
 
     // 矢印キー（入力欄にいるときは動かない）
@@ -379,7 +389,10 @@ export class RoomView {
       if (!dirs[e.key] || isTyping() || document.querySelector("dialog[open]")) return;
       if (!$("#tutorial").hidden) return;
       e.preventDefault();
-      if (!this.keys.size) this.startWalking();
+      if (!this.keys.size) {
+        this.walkToken++; // タップで歩いている途中なら、矢印キーを優先
+        this.startWalking();
+      }
       this.keys.add(e.key);
     });
     this.on(window, "keyup", (e) => this.keys.delete(e.key));
@@ -396,6 +409,7 @@ export class RoomView {
       last = now;
       if (!this.keys.size) {
         this.send({ t: "move", x: me.x, y: me.y });
+        this.arrive();
         return;
       }
       let dx = 0;
@@ -405,7 +419,21 @@ export class RoomView {
         dy += { ArrowUp: -1, ArrowDown: 1 }[k] || 0;
       }
       const len = Math.hypot(dx, dy) || 1;
-      const pos = clampPos(me.x + (dx / len) * SPEED * dt, me.y + (dy / len) * SPEED * dt);
+      const delta = { x: (dx / len) * SPEED * dt, y: (dy / len) * SPEED * dt };
+      // 壁や仕切りの角にぶつかったら、少し向きを変えてすべるように進む
+      const ok = (p) => !crossesWall(me, p) && (isFree(p) || !isFree(me));
+      let pos = { x: me.x, y: me.y };
+      for (const deg of [0, 30, -30, 60, -60]) {
+        const r = (deg * Math.PI) / 180;
+        const c = clampPos(
+          me.x + delta.x * Math.cos(r) - delta.y * Math.sin(r),
+          me.y + delta.x * Math.sin(r) + delta.y * Math.cos(r)
+        );
+        if ((c.x !== me.x || c.y !== me.y) && ok(c)) {
+          pos = c;
+          break;
+        }
+      }
       const moved = { ...me, x: pos.x, y: pos.y, seat: null, area: areaAt(pos.x, pos.y) };
       this.members.set(me.id, moved);
       this.lastLocalMove = now;
@@ -422,16 +450,72 @@ export class RoomView {
     this.raf = requestAnimationFrame(step);
   }
 
-  moveTo(x, y) {
+  // 壁をよけて、入口を通る道で歩く
+  async walkTo(x, y) {
     const me = this.members.get(this.me.id);
     if (!me) return;
-    const pos = clampPos(x, y);
-    const moved = { ...me, ...pos, seat: null, area: areaAt(pos.x, pos.y) };
-    this.members.set(me.id, moved);
-    this.placeAvatar(moved, false, me);
-    this.send({ t: "move", x: pos.x, y: pos.y });
-    this.follow(moved);
-    if (moved.area !== this.myArea) this.onMyAreaChange();
+    const token = ++this.walkToken;
+    const target = clampPos(x, y);
+    const path = findPath(me, target);
+    if (!path) return toast("そこには行けないみたい");
+    let cur = me;
+    for (const p of path) {
+      if (token !== this.walkToken) return;
+      const moved = { ...cur, x: p.x, y: p.y, seat: null, area: areaAt(p.x, p.y) };
+      const dur = Math.min(2.2, Math.max(0.12, Math.hypot(p.x - cur.x, p.y - cur.y) / SPEED));
+      this.members.set(me.id, moved);
+      // 届いた自分の位置で巻き戻さないよう、歩き終わるまで自分の動きを優先する
+      this.lastLocalMove = performance.now() + dur * 1000;
+      this.placeAvatar(moved, false, cur);
+      this.send({ t: "move", x: p.x, y: p.y });
+      this.follow(moved);
+      if (cur.seat) this.renderSeatBar();
+      if (moved.area !== this.myArea) setTimeout(() => token === this.walkToken && this.onMyAreaChange(), dur * 500);
+      cur = moved;
+      await sleep(dur * 1000);
+    }
+    if (token === this.walkToken) {
+      this.onMyAreaChange();
+      this.arrive();
+    }
+  }
+
+  // 止まった場所が空いている椅子の上なら、座る
+  arrive() {
+    const me = this.members.get(this.me.id);
+    if (!me || me.seat) return;
+    let best = null;
+    let bestD = SIT_SNAP;
+    for (const s of SEATS) {
+      const d = Math.hypot(s.x - me.x, s.y - me.y);
+      if (d <= bestD && !this.occupiedBy(s.id) && !crossesWall(me, s)) {
+        best = s;
+        bestD = d;
+      }
+    }
+    if (best) this.sitAt(best);
+  }
+
+  goToSeat(seatId) {
+    const who = this.occupiedBy(seatId);
+    if (who && who.id === this.me.id) return;
+    if (who) return toast(`${who.name}さんが座っています`);
+    const seat = SEATS.find((s) => s.id === seatId);
+    this.walkTo(seat.x, seat.y);
+  }
+
+  sitAt(seat) {
+    const me = this.members.get(this.me.id);
+    this.send({ t: "sit", seat: seat.id });
+    const area = areaInfo(seat.area);
+    this.openGoalDialog({
+      title: area.prompt || "今日はここで、何をしますか？",
+      placeholder: area.placeholder,
+      ok: "決定",
+      cancel: "あとで",
+      goal: me.goal || "",
+      onOk: (goal) => this.send({ t: "goal", goal }),
+    });
   }
 
   occupiedBy(seatId) {
@@ -439,23 +523,10 @@ export class RoomView {
     return null;
   }
 
-  askSit(seatId) {
-    const who = this.occupiedBy(seatId);
-    if (who && who.id !== this.me.id) return toast(`${who.name}さんが座っています`);
-    const me = this.members.get(this.me.id);
-    const area = areaInfo(SEATS.find((s) => s.id === seatId)?.area);
-    this.openGoalDialog({
-      title: area.prompt || "今日はここで、何をしますか？",
-      placeholder: area.placeholder,
-      ok: area.id === "ondemand" ? "ブースに入る" : "座る",
-      goal: me?.goal || "",
-      onOk: (goal) => this.send({ t: "sit", seat: seatId, goal }),
-    });
-  }
-
-  openGoalDialog({ title, ok, goal, onOk, placeholder }) {
+  openGoalDialog({ title, ok, goal, onOk, placeholder, cancel = "やめる" }) {
     const dialog = $("#sit-dialog");
     const input = $('input[name="goal"]', dialog);
+    $('button[value="cancel"]', dialog).textContent = cancel;
     input.placeholder = placeholder || "例：授業の復習、漫画のネームを描く";
     $(".dialog-title", dialog).textContent = title;
     $('button[value="ok"]', dialog).textContent = ok;
@@ -491,6 +562,7 @@ export class RoomView {
         this.openGoalDialog({
           title: "目標を変える",
           ok: "変える",
+          cancel: "やめる",
           goal: me.goal || "",
           onOk: (goal) => this.send({ t: "goal", goal }),
         });

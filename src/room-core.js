@@ -163,6 +163,7 @@ export class RoomCore {
     const result = applyAction(att.member, msg, occupied);
 
     if (result.error) return this.send(ws, { t: "error", message: result.error });
+    if (result.reject) return this.send(ws, { t: "update", member: publicMember(att.member), force: true });
 
     if (result.member) {
       ws.serializeAttachment({ ...att, member: result.member });

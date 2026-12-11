@@ -6,7 +6,23 @@ import { RoomCore } from "../src/room-core.js";
 import { AccountsStore } from "../src/accounts-store.js";
 import { livekitToken } from "../src/livekit.js";
 import { occurrences, isValidOcc, tokyoDate, classId } from "../public/js/live.js";
-import { SEATS, AREAS, SEAT_BY_ID, areaAt } from "../public/js/layout.js";
+import { SEATS, AREAS, SEAT_BY_ID, ENTRANCE, areaAt } from "../public/js/layout.js";
+import { WALLS, crossesWall, findPath, isFree } from "../public/js/walls.js";
+
+// 何回かに分けて歩く（壁は入口からしか通れない）
+function walk(m, ...points) {
+  for (const [x, y] of points) {
+    const r = applyAction(m, { t: "move", x, y });
+    assert.ok(r.member, `(${x},${y}) に行けなかった`);
+    m = r.member;
+  }
+  return m;
+}
+// 椅子のすぐそばに立っている人
+function near(profile, seatId) {
+  const s = SEAT_BY_ID.get(seatId);
+  return { ...newMember(profile), x: s.x, y: s.y, area: s.area };
+}
 import { fakeSql, fakeRoomCtx, FakeSocket } from "./fakes.js";
 
 const alice = { id: "u-alice", name: "ありす", icon: "/api/icon/u-alice?v=1" };
@@ -18,26 +34,49 @@ test("間取り：すべての席が自分のエリアの中にある", () => {
   assert.equal(AREAS.length, 5);
 });
 
-test("移動：部屋の外は内側に収まり、席を立ち、エリアが変わる", () => {
+test("移動：部屋の外は内側に収まり、席を立ち、入口を通るとエリアが変わる", () => {
   const m = { ...newMember(alice), seat: "study-0-u0" };
-  const r = applyAction(m, { t: "move", x: 5000, y: -10 });
+  const r = applyAction(m, { t: "move", x: 5000, y: m.y });
   assert.equal(r.member.x, 976);
-  assert.equal(r.member.y, 24);
   assert.equal(r.member.seat, null);
-  assert.equal(applyAction(m, { t: "move", x: 200, y: 500 }).member.area, "lounge");
-  assert.equal(applyAction(m, { t: "move", x: 300, y: 185 }).member.area, "ondemand");
+  assert.equal(walk(m, [210, 380], [200, 500]).area, "lounge");
+  assert.equal(walk(m, [600, 185], [300, 185]).area, "ondemand");
   assert.ok(applyAction(m, { t: "move", x: "a", y: 1 }).error);
 });
 
-test("着席：目標は空でも座れる。座っている席には座れない", () => {
+test("壁：横切る移動は断られ、入口からは入れる", () => {
   const m = newMember(alice);
+  assert.equal(applyAction(m, { t: "move", x: 300, y: 300 }).reject, true); // オンデマンドの壁
+  assert.equal(applyAction(m, { t: "move", x: 200, y: 500 }).reject, true); // 談話室の壁
+  const inBooth = walk(m, [600, 185], [300, 185], [300, 110]); // ブース3へ
+  assert.equal(applyAction(inBooth, { t: "move", x: 200, y: 110 }).reject, true); // 隣のブースへ仕切りごし
+});
+
+test("壁：入口から全部の椅子まで、壁を横切らない道が見つかる", () => {
+  for (const s of SEATS) {
+    assert.ok(isFree(s), `${s.id} が壁に近すぎる`);
+    const path = findPath(ENTRANCE, s);
+    assert.ok(path && path.length, `${s.id} への道がない`);
+    let p = ENTRANCE;
+    for (const q of path) {
+      assert.equal(crossesWall(p, q), false, `${s.id} への道が壁を横切る`);
+      p = q;
+    }
+    assert.ok(Math.hypot(p.x - s.x, p.y - s.y) < 1, `${s.id} に着かない`);
+  }
+  assert.ok(WALLS.length > 20);
+});
+
+test("着席：目標は空でも座れる。座っている席・遠い席には座れない", () => {
+  const m = near(alice, "study-0-u1");
+  assert.ok(applyAction(newMember(alice), { t: "sit", seat: "study-0-u1" }).error); // 入口からは遠い
   const r1 = applyAction(m, { t: "sit", seat: "study-0-u1", goal: "" });
   assert.equal(r1.member.seat, "study-0-u1");
   assert.equal(r1.member.goal, "");
   assert.equal(r1.member.area, "study");
   const r2 = applyAction(m, { t: "sit", seat: "study-0-u1", goal: "復習" }, new Set(["study-0-u1"]));
   assert.ok(r2.error);
-  const r3 = applyAction(m, { t: "sit", seat: "pomo-0", goal: "  授業の\n復習  " });
+  const r3 = applyAction(near(alice, "pomo-0"), { t: "sit", seat: "pomo-0", goal: "  授業の\n復習  " });
   assert.equal(r3.member.goal, "授業の 復習");
 });
 
@@ -48,10 +87,10 @@ test("目標は40文字まで", () => {
 test("マイクは談話室の中でだけオンにできる", () => {
   const m = newMember(alice);
   assert.equal(applyAction(m, { t: "mic", on: true }).member.mic, false);
-  const inLounge = applyAction(m, { t: "move", x: 200, y: 520 }).member;
+  const inLounge = walk(m, [210, 380], [200, 520]);
   const on = applyAction(inLounge, { t: "mic", on: true }).member;
   assert.equal(on.mic, true);
-  assert.equal(applyAction(on, { t: "move", x: 200, y: 200 }).member.mic, false);
+  assert.equal(walk(on, [210, 380]).mic, false);
 });
 
 test("チャット：エリアチャットはそのエリアにいる人だけ", () => {
@@ -76,15 +115,23 @@ test("部屋：2人が入室して、位置・着席・目標・チャットが�
   assert.equal(welcomeB.t, "welcome");
   assert.deepEqual(welcomeB.members.map((m) => m.id).sort(), ["u-alice", "u-bob"]);
 
-  room.message(a, JSON.stringify({ t: "move", x: 300, y: 200 }));
-  assert.deepEqual([b.last("update").member.x, b.last("update").member.y], [300, 200]);
+  room.message(a, JSON.stringify({ t: "move", x: 800, y: 380 }));
+  assert.deepEqual([b.last("update").member.x, b.last("update").member.y], [800, 380]);
+  // 壁ごしの移動は、本人にだけ「元の位置」が返る
+  const before = b.sent.length;
+  room.message(a, JSON.stringify({ t: "move", x: 920, y: 200 }));
+  assert.equal(a.last("update").force, true);
+  assert.equal(b.sent.length, before);
 
+  room.message(a, JSON.stringify({ t: "move", x: 800, y: 300 }));
+  room.message(a, JSON.stringify({ t: "move", x: 700, y: 225 }));
   room.message(a, JSON.stringify({ t: "sit", seat: "study-1-u0", goal: "漫画のネームを描く" }));
   const upd = b.last("update").member;
   assert.equal(upd.seat, "study-1-u0");
   assert.equal(upd.goal, "漫画のネームを描く");
 
   // 同じ席に bob は座れない
+  for (const [x, y] of [[800, 380], [800, 300], [700, 240]]) room.message(b, JSON.stringify({ t: "move", x, y }));
   room.message(b, JSON.stringify({ t: "sit", seat: "study-1-u0", goal: "" }));
   assert.equal(b.last().t, "error");
 

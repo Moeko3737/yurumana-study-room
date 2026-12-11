@@ -9,6 +9,9 @@ import {
   areaAt,
   clampPos,
 } from "../public/js/layout.js";
+import { crossesWall } from "../public/js/walls.js";
+
+const SIT_REACH = 60; // 椅子からこれ以上離れていると座れない
 
 // 文字列を整える：前後の空白を取り、改行や連続空白をまとめ、文字数で切る
 export function cleanLine(value, max) {
@@ -59,6 +62,8 @@ export function applyAction(member, msg, occupied = new Set()) {
       const y = Number(msg.y);
       if (!Number.isFinite(x) || !Number.isFinite(y)) return { error: "移動先が正しくありません" };
       const pos = clampPos(x, y);
+      // 壁を横切る移動は受け付けず、今の位置に戻してもらう
+      if (crossesWall(member, pos)) return { reject: true };
       const area = areaAt(pos.x, pos.y);
       return {
         member: {
@@ -76,6 +81,9 @@ export function applyAction(member, msg, occupied = new Set()) {
       const seat = SEAT_BY_ID.get(msg.seat);
       if (!seat) return { error: "その席は見つかりません" };
       if (occupied.has(seat.id)) return { error: "その席にはほかの人が座っています" };
+      if (Math.hypot(seat.x - member.x, seat.y - member.y) > SIT_REACH || crossesWall(member, seat)) {
+        return { error: "椅子の近くまで歩いてから座ってね" };
+      }
       const goal = msg.goal === undefined ? member.goal : cleanLine(msg.goal, LIMITS.goal);
       return {
         member: {
