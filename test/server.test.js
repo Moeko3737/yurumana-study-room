@@ -123,15 +123,15 @@ test("部屋：2人が入室して、位置・着席・目標・チャットが�
   assert.equal(a.last("update").force, true);
   assert.equal(b.sent.length, before);
 
-  room.message(a, JSON.stringify({ t: "move", x: 800, y: 300 }));
-  room.message(a, JSON.stringify({ t: "move", x: 700, y: 225 }));
+  // 自習エリアには、左の入口から机のあいだの通路を通って入る
+  for (const [x, y] of [[600, 380], [600, 170], [700, 170]]) room.message(a, JSON.stringify({ t: "move", x, y }));
   room.message(a, JSON.stringify({ t: "sit", seat: "study-1-u0", goal: "漫画のネームを描く" }));
   const upd = b.last("update").member;
   assert.equal(upd.seat, "study-1-u0");
   assert.equal(upd.goal, "漫画のネームを描く");
 
   // 同じ席に bob は座れない
-  for (const [x, y] of [[800, 380], [800, 300], [700, 240]]) room.message(b, JSON.stringify({ t: "move", x, y }));
+  for (const [x, y] of [[600, 380], [600, 170], [700, 180]]) room.message(b, JSON.stringify({ t: "move", x, y }));
   room.message(b, JSON.stringify({ t: "sit", seat: "study-1-u0", goal: "" }));
   assert.equal(b.last().t, "error");
 
@@ -306,4 +306,10 @@ test("部屋：「見る」を押すと全員に届き、あとから入った�
   assert.equal(b.last("attend").on, false);
   room.message(a, JSON.stringify({ t: "attend", occ: "うそ@2026-01-01", on: true }));
   assert.equal(a.last().t, "error");
+});
+
+test("自習エリア：入口のすぐ内側に椅子がない", () => {
+  const study = AREAS.find((a) => a.id === "study");
+  const inside = { x: study.rect.x + 24, y: study.door.at };
+  for (const seat of SEATS) assert.ok(Math.hypot(seat.x - inside.x, seat.y - inside.y) > 60, seat.id);
 });

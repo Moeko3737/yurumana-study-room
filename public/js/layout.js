@@ -29,7 +29,9 @@ export const AREAS = [
     name: "自習エリア",
     emoji: "📚",
     rect: { x: 620, y: 20, w: 360, h: 300 },
-    door: { side: "bottom", at: 800, w: 70 },
+    // 入口は左側、2つの長机のあいだの通路に向けて開く（入ってすぐの所に椅子がない）
+    door: { side: "left", at: 170, w: 64 },
+    label: { x: 846, y: 158 },
     note: "復習、創作、課題など、好きな作業をどうぞ。",
   },
   {
@@ -82,11 +84,11 @@ export const SEATS = [
     y: b.row === "top" ? 98 : 272,
     booth: b.no,
   })),
-  // 自習エリア：長机2つ（上下に3席ずつ）
+  // 自習エリア：長机2つ（上下に3席ずつ）。机と机のあいだが通路
   ...[0, 1].flatMap((t) =>
     [700, 800, 900].flatMap((x, i) => [
-      { id: `study-${t}-u${i}`, area: "study", x, y: t === 0 ? 65 : 205, table: t },
-      { id: `study-${t}-d${i}`, area: "study", x, y: t === 0 ? 145 : 285, table: t },
+      { id: `study-${t}-u${i}`, area: "study", x, y: t === 0 ? 50 : 208, table: t },
+      { id: `study-${t}-d${i}`, area: "study", x, y: t === 0 ? 132 : 288, table: t },
     ])
   ),
   // 談話室：ソファ（上下）

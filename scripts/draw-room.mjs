@@ -319,20 +319,22 @@ add(rug(40, 155, 520, 60, C.sageLight, "#c6d8b5", 16));
 BOOTHS.forEach((b) => add(booth(b, b.no - 1)));
 add(plant(560, 185, 16));
 
-// --- 自習エリア ---
-add(rug(640, 40, 320, 262, C.sageLight, "#c6d8b5"));
-add(`<rect x="800" y="26" width="160" height="16" rx="4" fill="#c9a67c"/>`);
+// --- 自習エリア（長机2つ。あいだが入口からの通路） ---
+add(rug(636, 30, 316, 282, C.sageLight, "#c6d8b5"));
+add(rug(628, 152, 344, 36, "#eef3e7", "#d3e2c6", 14)); // 通路
+// 右の壁ぞいの本棚
+add(`<rect x="958" y="40" width="16" height="230" rx="4" fill="#c9a67c"/>`);
 {
-  let bx = 804;
+  let by = 44;
   const spines = [C.sage, "#f3e2c4", "#e9b8a8", "#b9cfe0", "#f5efe4", "#d8c3e6", C.sageDark, "#f0c85a"];
-  while (bx < 952) {
-    const bw = 6 + Math.floor(rand() * 7);
-    add(`<rect x="${bx}" y="28" width="${bw}" height="12" rx="1.5" fill="${pick(spines)}"/>`);
-    bx += bw + 1.5;
+  while (by < 262) {
+    const bh = 6 + Math.floor(rand() * 7);
+    add(`<rect x="960" y="${by}" width="12" height="${bh}" rx="1.5" fill="${pick(spines)}"/>`);
+    by += bh + 1.5;
   }
 }
-add(desk(648, 84, 304, 42));
-add(desk(648, 224, 304, 42));
+add(desk(648, 72, 296, 40));
+add(desk(648, 228, 296, 40));
 const deskKits = [
   (x, y, up) => laptop(x - 4, y, up ? 0 : 180) + mug(x + 26, y + (up ? -2 : 2), "#f6efe6"),
   (x, y, up) => notebook(x - 6, y, up ? -8 : 172) + pencil(x + 14, y, up ? 30 : 210) + sticky(x - 28, y - 4, "#fde68a", 8),
@@ -345,13 +347,13 @@ let kit = 0;
 for (const s of SEATS.filter((s) => s.area === "study")) {
   const isUpper = s.id.includes("-u");
   add(chair(s.x, s.y, isUpper ? "down" : "up"));
-  const deskY = s.table === 0 ? 105 : 245;
+  const deskY = s.table === 0 ? 92 : 248;
   // 向かい合う席の小物がぶつからないよう、少し小さくして左右にずらす
   const itemY = isUpper ? deskY - 10 : deskY + 10;
   const itemX = s.x + (isUpper ? -10 : 10);
   add(g(deskKits[kit++ % deskKits.length](itemX, itemY, isUpper), `transform="translate(${itemX} ${itemY}) scale(.72) translate(${-itemX} ${-itemY})"`));
 }
-add(plant(642, 300, 18) + plant(958, 300, 18));
+add(plant(642, 300, 16) + plant(956, 298, 16) + plant(642, 40, 14));
 
 // --- 談話室 ---
 add(rug(38, 428, 344, 178, "#f6e0d4", "#e9c3b0"));
