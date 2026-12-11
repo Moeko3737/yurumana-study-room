@@ -30,7 +30,7 @@ export function cleanChat(value) {
 // 入室したばかりの人。入口の近くに少しずらして立たせる
 export function newMember(profile, index = 0) {
   const angle = (index * 137.5 * Math.PI) / 180;
-  const r = 18 + (index % 5) * 6;
+  const r = 8 + (index % 4) * 5; // 通路からはみ出さない範囲でばらす
   const pos = clampPos(ENTRANCE.x + Math.cos(angle) * r, ENTRANCE.y + Math.sin(angle) * r);
   return {
     id: profile.id,
@@ -143,10 +143,10 @@ export function publicMember(m) {
 
 // 審査員用デモ部屋に最初からいる架空の参加者
 export const DEMO_NPCS = [
-  { id: "npc-1", name: "ことり", icon: "/demo-icons/1.svg", seat: "study-0-u0", goal: "統計学の小テスト復習" },
-  { id: "npc-2", name: "たぬきち", icon: "/demo-icons/2.svg", seat: "study-0-d2", goal: "漫画のネームを描く" },
-  { id: "npc-3", name: "しろくま", icon: "/demo-icons/3.svg", seat: "pomo-1", goal: "Pythonの課題 3問" },
-  { id: "npc-4", name: "うさぎ", icon: "/demo-icons/4.svg", seat: "live-a1", goal: "" },
+  { id: "npc-1", name: "ことり", icon: "/demo-icons/1.svg", seat: "booth-1", goal: "機械翻訳 第8回" },
+  { id: "npc-2", name: "たぬきち", icon: "/demo-icons/2.svg", seat: "booth-8", goal: "メディア論 第6回" },
+  { id: "npc-3", name: "しろくま", icon: "/demo-icons/3.svg", seat: "study-0-d2", goal: "漫画のネームを描く" },
+  { id: "npc-4", name: "うさぎ", icon: "/demo-icons/4.svg", seat: "live-a1", goal: "16時のライブ授業待ち" },
 ].map((n) => {
   const seat = SEAT_BY_ID.get(n.seat);
   return { ...n, x: seat.x, y: seat.y, area: seat.area, mic: false, npc: true };

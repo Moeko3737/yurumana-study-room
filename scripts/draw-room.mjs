@@ -4,7 +4,7 @@
 
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { AREAS, SEATS, ROOM_W, ROOM_H, ENTRANCE } from "../public/js/layout.js";
+import { AREAS, SEATS, BOOTHS, ROOM_W, ROOM_H, ENTRANCE } from "../public/js/layout.js";
 
 const C = {
   ink: "#4a3a2c",
@@ -204,30 +204,64 @@ function cushion(x, y, color) {
   return `<rect x="${x - 16}" y="${y - 15}" width="32" height="30" rx="10" fill="${color}" stroke="#ffffff" stroke-width="1.5" opacity=".95"/>`;
 }
 
-function screen(x, y, w, h, label, live) {
+// ---------- オンデマンドの個別ブース ----------
+function monitor(x, y, flip) {
+  // 上から見たモニター（奥に画面、手前に台）
+  const dy = flip ? -1 : 1;
   return (
-    shadow(x, y, w, h, 8) +
-    `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="#3f3a40" stroke="#2c282d" stroke-width="2"/>` +
-    `<rect x="${x + 6}" y="${y + 6}" width="${w - 12}" height="${h - 12}" rx="4" fill="url(#screenGlow)"/>` +
-    (live
-      ? `<rect x="${x + w / 2 - 22}" y="${y + h / 2 - 10}" width="44" height="20" rx="5" fill="#e0473c"/><text x="${x + w / 2}" y="${y + h / 2 + 5}" text-anchor="middle" font-size="12" font-weight="800" fill="#fff" font-family="sans-serif">LIVE</text>`
-      : `<path d="M${x + w / 2 - 7} ${y + h / 2 - 10} l18 10 l-18 10 z" fill="#ffffff" opacity=".85"/>`) +
-    `<text x="${x + 14}" y="${y + h - 12}" font-size="10" fill="#ffffff" opacity=".6" font-family="sans-serif">${label}</text>`
+    `<rect x="${x - 23}" y="${y - 4}" width="46" height="8" rx="3" fill="#4a4650"/>` +
+    `<rect x="${x - 20}" y="${y - 2.5}" width="40" height="3" rx="1.5" fill="#8fa3bf" opacity=".8"/>` +
+    `<rect x="${x - 4}" y="${y + dy * 4 - (flip ? 6 : 0)}" width="8" height="6" rx="1" fill="#6f6a70"/>` +
+    `<rect x="${x - 15}" y="${y + dy * 14 - 4}" width="30" height="8" rx="2" fill="#eef0f3" stroke="#c9ced6" stroke-width="1"/>`
   );
 }
 
-// ---------- 壁（入口のすき間つき） ----------
-const DOORS = {
-  study: { side: "bottom", at: 260, w: 70 },
-  lounge: { side: "bottom", at: 720, w: 70 },
-  pomodoro: { side: "top", at: 170, w: 70 },
-  video: { side: "top", at: 500, w: 70 },
-  live: { side: "left", at: 345, w: 60 },
-};
+function headphones(x, y, rot = 0) {
+  return g(
+    `<path d="M-9 3 A9 9 0 0 1 9 3" fill="none" stroke="#7d6f86" stroke-width="2.5" stroke-linecap="round"/>` +
+      `<rect x="-12" y="0" width="6" height="9" rx="3" fill="#b9a6c9"/><rect x="6" y="0" width="6" height="9" rx="3" fill="#b9a6c9"/>`,
+    `transform="translate(${x} ${y}) rotate(${rot})"`
+  );
+}
 
+const boothKits = [
+  (x, y) => headphones(x - 30, y, -20) + mug(x + 30, y, "#f6efe6"),
+  (x, y) => notebook(x + 30, y, 8) + pencil(x - 28, y, 30),
+  (x, y) => mug(x - 30, y, "#e7efe0") + sticky(x + 30, y - 2, "#fde68a", -8) + sticky(x + 36, y + 3, "#fbcfe8", 10),
+  (x, y) => headphones(x + 30, y, 15) + cookies(x - 30, y),
+  (x, y) => notebook(x - 30, y, -6, "#f4fbf0") + mug(x + 30, y, "#f3e0d8", "#d98c6b"),
+];
+
+function booth(b, n) {
+  const cx = b.x + b.w / 2;
+  const top = b.row === "top";
+  const deskY = top ? b.y + 4 : b.y + b.h - 36;
+  const frontY = top ? b.y + b.h : b.y;
+  let s = `<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="#f6f3ec"/>`;
+  s += desk(b.x + 8, deskY, b.w - 16, 32);
+  s += monitor(cx, top ? deskY + 8 : deskY + 24, !top);
+  s += boothKits[n % boothKits.length](cx, deskY + 16);
+  const seat = SEATS.find((x) => x.id === b.id);
+  s += chair(seat.x, seat.y, top ? "up" : "down");
+  // 仕切り（左右）
+  for (const px of [b.x, b.x + b.w]) {
+    s += `<rect x="${px - 3}" y="${b.y}" width="6" height="${b.h}" rx="3" fill="${C.wall}" stroke="#e2d4bf" stroke-width="1.2"/>`;
+  }
+  // 入口のカーテン（両端にまとめてある）
+  const cy = top ? frontY - 16 : frontY + 2;
+  s += `<rect x="${b.x + 4}" y="${cy}" width="9" height="14" rx="4" fill="${C.sage}" opacity=".85"/>`;
+  s += `<rect x="${b.x + b.w - 13}" y="${cy}" width="9" height="14" rx="4" fill="${C.sage}" opacity=".85"/>`;
+  // ブース番号
+  const ny = top ? frontY - 9 : frontY + 9;
+  s += `<circle cx="${cx}" cy="${ny}" r="8" fill="${C.wall}" stroke="${C.line}" stroke-width="1.2"/>`;
+  s += `<text x="${cx}" y="${ny + 3.5}" text-anchor="middle" font-size="10" font-weight="800" fill="#8b7a68" font-family="sans-serif">${n + 1}</text>`;
+  return s;
+}
+
+// ---------- 壁（入口のすき間つき） ----------
 function walls(a) {
   const { x, y, w, h } = a.rect;
-  const d = DOORS[a.id];
+  const d = a.door;
   const wallPath = `M${x} ${y} h${w} v${h} h${-w} Z`;
   // 入口の部分は床と同じ模様でふさがない（すき間）
   let door = "";
@@ -248,10 +282,10 @@ function walls(a) {
 }
 
 const FLOORS = {
+  ondemand: "#eef1e9",
   study: "#f7f0e4",
   lounge: "#f8ece4",
   pomodoro: "url(#tiles)",
-  video: "#e9edf0",
   live: "#ece8f1",
 };
 
@@ -270,35 +304,35 @@ add(`<defs>
     <circle cx="8" cy="8" r="1.6" fill="#e9c9b8"/>
   </pattern>
   <radialGradient id="glow"><stop offset="0" stop-color="#ffe9a8" stop-opacity=".75"/><stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/></radialGradient>
-  <linearGradient id="screenGlow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6d7d93"/><stop offset="1" stop-color="#4a5466"/></linearGradient>
-  <radialGradient id="sun" cx=".15" cy=".1" r=".9"><stop offset="0" stop-color="#fffaf0" stop-opacity=".55"/><stop offset="1" stop-color="#fffaf0" stop-opacity="0"/></radialGradient>
+  <radialGradient id="sun" cx=".15" cy=".1" r=".9"><stop offset="0" stop-color="#fffaf0" stop-opacity=".45"/><stop offset="1" stop-color="#fffaf0" stop-opacity="0"/></radialGradient>
 </defs>`);
 
 // 床
 add(`<rect width="${ROOM_W}" height="${ROOM_H}" fill="url(#planks)"/>`);
-
-// エリアの床
 for (const a of AREAS) {
   const { x, y, w, h } = a.rect;
   add(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${FLOORS[a.id]}"/>`);
 }
 
+// --- オンデマンド授業エリア（メイン） ---
+add(rug(40, 155, 520, 60, C.sageLight, "#c6d8b5", 16));
+BOOTHS.forEach((b) => add(booth(b, b.no - 1)));
+add(plant(560, 185, 16));
+
 // --- 自習エリア ---
-add(rug(60, 52, 380, 248, C.sageLight, "#c6d8b5"));
-add(`<rect x="290" y="26" width="170" height="16" rx="4" fill="#c9a67c"/>`);
+add(rug(640, 40, 320, 262, C.sageLight, "#c6d8b5"));
+add(`<rect x="800" y="26" width="160" height="16" rx="4" fill="#c9a67c"/>`);
 {
-  let bx = 294;
+  let bx = 804;
   const spines = [C.sage, "#f3e2c4", "#e9b8a8", "#b9cfe0", "#f5efe4", "#d8c3e6", C.sageDark, "#f0c85a"];
-  while (bx < 452) {
+  while (bx < 952) {
     const bw = 6 + Math.floor(rand() * 7);
     add(`<rect x="${bx}" y="28" width="${bw}" height="12" rx="1.5" fill="${pick(spines)}"/>`);
     bx += bw + 1.5;
   }
 }
-add(desk(88, 90, 324, 42));
-add(desk(88, 220, 324, 42));
-
-// 自習エリアの机の上（席ごとに少しずつ違う小物）
+add(desk(648, 84, 304, 42));
+add(desk(648, 224, 304, 42));
 const deskKits = [
   (x, y, up) => laptop(x - 4, y, up ? 0 : 180) + mug(x + 26, y + (up ? -2 : 2), "#f6efe6"),
   (x, y, up) => notebook(x - 6, y, up ? -8 : 172) + pencil(x + 14, y, up ? 30 : 210) + sticky(x - 28, y - 4, "#fde68a", 8),
@@ -311,74 +345,55 @@ let kit = 0;
 for (const s of SEATS.filter((s) => s.area === "study")) {
   const isUpper = s.id.includes("-u");
   add(chair(s.x, s.y, isUpper ? "down" : "up"));
-  const deskY = s.table === 0 ? 111 : 241;
+  const deskY = s.table === 0 ? 105 : 245;
   // 向かい合う席の小物がぶつからないよう、少し小さくして左右にずらす
   const itemY = isUpper ? deskY - 10 : deskY + 10;
   const itemX = s.x + (isUpper ? -10 : 10);
   add(g(deskKits[kit++ % deskKits.length](itemX, itemY, isUpper), `transform="translate(${itemX} ${itemY}) scale(.72) translate(${-itemX} ${-itemY})"`));
 }
-add(plant(42, 300, 22));
-add(plant(458, 298, 20));
-add(plant(42, 44, 18));
+add(plant(642, 300, 18) + plant(958, 300, 18));
 
 // --- 談話室 ---
-add(rug(556, 46, 392, 206, "#f6e0d4", "#e9c3b0"));
-add(`<rect x="562" y="52" width="380" height="194" rx="14" fill="url(#dots)" opacity=".7"/>`);
-add(sofa(580, 62, 340, 36, "top"));
-add(sofa(580, 197, 340, 36, "bottom"));
+add(rug(38, 428, 344, 178, "#f6e0d4", "#e9c3b0"));
+add(`<rect x="44" y="434" width="332" height="166" rx="14" fill="url(#dots)" opacity=".7"/>`);
+add(sofa(62, 444, 296, 36, "top"));
+add(sofa(62, 554, 296, 36, "bottom"));
 const cushionColors = ["#fbf6ee", "#f1c9c0", "#f3e2c4", "#fbf6ee", "#dfe9d3", "#f1c9c0"];
 SEATS.filter((s) => s.area === "lounge").forEach((s, i) => add(cushion(s.x, s.y, cushionColors[i])));
-add(shadow(650, 126, 200, 40, 20));
-add(`<rect x="650" y="126" width="200" height="40" rx="20" fill="${C.wood}" stroke="${C.woodEdge}" stroke-width="1.5"/>`);
-add(mug(680, 146, "#f6efe6") + mug(705, 140, "#e7efe0", "#b5835a") + cookies(745, 146) + books(790, 146, 90) + mug(822, 147, "#f3e0d8", "#d98c6b"));
-add(mochi(906, 150, 0.62));
-add(plant(958, 250, 20));
-add(plant(958, 42, 16));
-// コーヒーカウンター
-add(shadow(532, 120, 22, 70, 6) + `<rect x="532" y="118" width="22" height="74" rx="6" fill="${C.woodDark}"/>`);
-add(`<rect x="535" y="124" width="16" height="18" rx="3" fill="#6f6a70"/><circle cx="543" cy="150" r="5" fill="#f6efe6" stroke="${C.line}"/><circle cx="543" cy="166" r="5" fill="#e7efe0" stroke="${C.line}"/><circle cx="543" cy="181" r="5" fill="#f3e0d8" stroke="${C.line}"/>`);
+add(shadow(112, 500, 196, 34, 17));
+add(`<rect x="112" y="500" width="196" height="34" rx="17" fill="${C.wood}" stroke="${C.woodEdge}" stroke-width="1.5"/>`);
+add(mug(140, 517, "#f6efe6") + mug(163, 511, "#e7efe0", "#b5835a") + cookies(205, 517) + books(248, 517, 90) + mug(282, 518, "#f3e0d8", "#d98c6b"));
+add(mochi(372, 520, 0.5));
+add(plant(382, 600, 14));
 
 // --- ポモドーロ ---
-add(`<circle cx="172" cy="523" r="52" fill="#7a5a3a" opacity=".12"/>`);
-add(`<circle cx="170" cy="520" r="50" fill="${C.wood}" stroke="${C.woodEdge}" stroke-width="1.5"/>`);
-for (const s of SEATS.filter((s) => s.area === "pomodoro")) {
-  const face = s.x < 170 ? "right" : "left";
-  add(chair(s.x, s.y, face));
-}
-add(tomatoTimer(170, 520));
-add(notebook(140, 497, -30) + mug(198, 496, "#f6efe6") + pencil(142, 545, 30) + sticky(200, 548, "#fde68a", -12));
-add(plant(44, 598, 20) + plant(296, 404, 18));
-// 壁の砂時計
-add(`<g transform="translate(290 600)"><path d="M-7 -10 h14 l-7 10 l7 10 h-14 l7 -10 z" fill="#fff6da" stroke="#c9a67c" stroke-width="1.5"/><path d="M-3 7 h6 l-3 -4 z" fill="#e8c36a"/></g>`);
+add(`<circle cx="557" cy="518" r="48" fill="#7a5a3a" opacity=".12"/>`);
+add(`<circle cx="555" cy="515" r="46" fill="${C.wood}" stroke="${C.woodEdge}" stroke-width="1.5"/>`);
+for (const s of SEATS.filter((s) => s.area === "pomodoro")) add(chair(s.x, s.y, s.x < 555 ? "right" : "left"));
+add(tomatoTimer(555, 515));
+add(notebook(528, 494, -30) + mug(582, 492, "#f6efe6") + pencil(530, 540, 30) + sticky(584, 542, "#fde68a", -12));
+add(plant(452, 600, 16));
+add(`<g transform="translate(662 600)"><path d="M-7 -10 h14 l-7 10 l7 10 h-14 l7 -10 z" fill="#fff6da" stroke="#c9a67c" stroke-width="1.5"/><path d="M-3 7 h6 l-3 -4 z" fill="#e8c36a"/></g>`);
 
-// --- ビデオ ---
-add(screen(380, 400, 240, 62, "on demand", false));
-add(rug(370, 500, 260, 100, "#dde4ea", "#c4cfd9"));
-for (const s of SEATS.filter((s) => s.area === "video")) {
-  // ビーズクッション
-  add(`<circle cx="${s.x + 2}" cy="${s.y + 4}" r="19" fill="#7a5a3a" opacity=".12"/>`);
-  add(`<circle cx="${s.x}" cy="${s.y}" r="19" fill="${pick(["#b9cfe0", "#f3e2c4", "#dfe9d3", "#f1c9c0"])}" stroke="#ffffff" stroke-width="2"/>`);
-}
-add(`<g transform="translate(500 587)"><path d="M-9 -8 h18 l-3 14 h-12 z" fill="#f05d5e" stroke="#c94445" stroke-width="1"/><circle cx="-4" cy="-9" r="4" fill="#fff6da"/><circle cx="3" cy="-10" r="4" fill="#fff6da"/><circle cx="0" cy="-12" r="3.5" fill="#fff6da"/></g>`);
-add(plant(372, 604, 16) + plant(628, 604, 16));
-
-// --- ライブ授業 ---
-add(screen(710, 330, 240, 72, "live class", true));
-add(desk(722, 416, 216, 26) + desk(722, 516, 216, 26));
-for (const s of SEATS.filter((s) => s.area === "live")) {
-  add(chair(s.x, s.y, "up"));
-  const dy = s.id.includes("-a") ? 429 : 529;
-  add(pick([notebook(s.x, dy, 90), mug(s.x + 14, dy, "#f6efe6") + pencil(s.x - 8, dy, 0), sticky(s.x - 10, dy, "#fde68a", 6) + mug(s.x + 12, dy, "#e7efe0")]));
-}
-add(plant(960, 600, 18) + plant(700, 600, 16));
+// --- ライブ授業（モニターなし：授業の前後に集まるテーブル） ---
+add(shadow(735, 500, 220, 46, 16));
+add(`<rect x="735" y="500" width="220" height="46" rx="16" fill="${C.wood}" stroke="${C.woodEdge}" stroke-width="1.5"/>`);
+for (const s of SEATS.filter((s) => s.area === "live")) add(chair(s.x, s.y, s.id.includes("-a") ? "down" : "up"));
+add(mug(770, 512, "#f6efe6") + notebook(845, 513, 90) + mug(920, 512, "#e7efe0", "#b5835a"));
+add(cookies(800, 533) + mug(870, 535, "#f3e0d8", "#d98c6b") + sticky(940, 534, "#fbcfe8", 8));
+// 時計と時間割
+add(`<g transform="translate(955 438)"><circle r="12" fill="${C.wall}" stroke="${C.woodEdge}" stroke-width="2"/><path d="M0 0 V-7 M0 0 H5" stroke="${C.ink}" stroke-width="1.8" stroke-linecap="round"/></g>`);
+add(`<rect x="880" y="424" width="52" height="30" rx="4" fill="${C.wall}" stroke="${C.line}" stroke-width="1.2"/>`);
+["#dfe9d3", "#f3e2c4", "#e9d9f2", "#f1c9c0"].forEach((c, i) => add(`<rect x="${885 + (i % 2) * 22}" y="${429 + Math.floor(i / 2) * 11}" width="19" height="8" rx="2" fill="${c}"/>`));
+add(plant(730, 604, 14) + plant(962, 604, 14));
 
 // --- 通路 ---
-// 入口のマット（ゆるまなの芽）
 add(`<rect x="${ENTRANCE.x - 58}" y="${ENTRANCE.y - 20}" width="116" height="40" rx="20" fill="${C.sageLight}" stroke="${C.sage}" stroke-width="2"/>`);
 add(sprout(ENTRANCE.x - 32, ENTRANCE.y + 2, 0.8));
 add(`<text x="${ENTRANCE.x + 8}" y="${ENTRANCE.y + 6}" text-anchor="middle" font-size="15" font-weight="800" fill="#5f8650" font-family="'Hiragino Maru Gothic ProN','Zen Maru Gothic',sans-serif">ゆるまな</text>`);
-add(mochi(600, 352, 0.55));
-add(plant(500, 296, 16) + plant(664, 290, 15) + plant(500, 618, 14));
+add(mochi(700, 378, 0.5));
+add(plant(600, 300, 14) + plant(600, 40, 14) + plant(405, 380, 13));
+
 
 // 壁（最後に描いて、家具より手前に）
 for (const a of AREAS) add(walls(a));

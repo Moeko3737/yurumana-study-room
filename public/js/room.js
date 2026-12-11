@@ -109,7 +109,8 @@ export class RoomView {
 
     for (const a of AREAS) {
       const label = h("span", "area-label", `${a.emoji} ${a.name}`);
-      Object.assign(label.style, { left: `${a.rect.x + 16}px`, top: `${a.rect.y + 14}px` });
+      const pos = a.label || { x: a.rect.x + 16, y: a.rect.y + 14 };
+      Object.assign(label.style, { left: `${pos.x}px`, top: `${pos.y}px` });
       room.append(label);
     }
 
@@ -420,17 +421,20 @@ export class RoomView {
     const who = this.occupiedBy(seatId);
     if (who && who.id !== this.me.id) return toast(`${who.name}さんが座っています`);
     const me = this.members.get(this.me.id);
+    const area = areaInfo(SEATS.find((s) => s.id === seatId)?.area);
     this.openGoalDialog({
-      title: "今日はここで、何をしますか？",
-      ok: "座る",
+      title: area.prompt || "今日はここで、何をしますか？",
+      placeholder: area.placeholder,
+      ok: area.id === "ondemand" ? "ブースに入る" : "座る",
       goal: me?.goal || "",
       onOk: (goal) => this.send({ t: "sit", seat: seatId, goal }),
     });
   }
 
-  openGoalDialog({ title, ok, goal, onOk }) {
+  openGoalDialog({ title, ok, goal, onOk, placeholder }) {
     const dialog = $("#sit-dialog");
     const input = $('input[name="goal"]', dialog);
+    input.placeholder = placeholder || "例：授業の復習、漫画のネームを描く";
     $(".dialog-title", dialog).textContent = title;
     $('button[value="ok"]', dialog).textContent = ok;
     input.value = goal;
@@ -598,10 +602,12 @@ export class RoomView {
         img.src = m.icon;
         img.alt = "";
         const a = areaInfo(m.area);
+        const seat = m.seat && SEATS.find((s) => s.id === m.seat);
+        const where = seat?.booth ? `${a.emoji} ブース${seat.booth}で視聴中` : `${a.emoji} ${a.short || a.name}${m.seat ? "・着席中" : ""}`;
         b.append(
           img,
           h("span", "p-name", `${m.name}${m.id === this.me.id ? "（自分）" : ""}${m.mic ? " 🎙" : ""}`),
-          h("span", "p-area", `${a.emoji} ${a.name}${m.seat ? "・着席中" : ""}`),
+          h("span", "p-area", where),
           h("span", "p-goal", m.goal ? `🎯 ${m.goal}` : "")
         );
         b.onclick = () => {
@@ -681,7 +687,8 @@ export class RoomView {
   renderChatTabs() {
     const areaTab = $('.chat-tabs [data-ch="area"]');
     const hasAreaChat = this.myArea && this.myArea !== "hall";
-    areaTab.textContent = hasAreaChat ? `${areaInfo(this.myArea).emoji} ${areaInfo(this.myArea).name}` : "このエリア";
+    const info = areaInfo(this.myArea);
+    areaTab.textContent = hasAreaChat ? `${info.emoji} ${info.short || info.name}` : "このエリア";
     for (const t of document.querySelectorAll(".chat-tabs .tab")) {
       t.classList.toggle("is-active", t.dataset.ch === this.chatTab);
     }

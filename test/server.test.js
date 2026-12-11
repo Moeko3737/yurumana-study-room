@@ -23,7 +23,8 @@ test("移動：部屋の外は内側に収まり、席を立ち、エリアが�
   assert.equal(r.member.x, 976);
   assert.equal(r.member.y, 24);
   assert.equal(r.member.seat, null);
-  assert.equal(applyAction(m, { t: "move", x: 600, y: 100 }).member.area, "lounge");
+  assert.equal(applyAction(m, { t: "move", x: 200, y: 500 }).member.area, "lounge");
+  assert.equal(applyAction(m, { t: "move", x: 300, y: 185 }).member.area, "ondemand");
   assert.ok(applyAction(m, { t: "move", x: "a", y: 1 }).error);
 });
 
@@ -46,7 +47,7 @@ test("目標は40文字まで", () => {
 test("マイクは談話室の中でだけオンにできる", () => {
   const m = newMember(alice);
   assert.equal(applyAction(m, { t: "mic", on: true }).member.mic, false);
-  const inLounge = applyAction(m, { t: "move", x: 700, y: 150 }).member;
+  const inLounge = applyAction(m, { t: "move", x: 200, y: 520 }).member;
   const on = applyAction(inLounge, { t: "mic", on: true }).member;
   assert.equal(on.mic, true);
   assert.equal(applyAction(on, { t: "move", x: 200, y: 200 }).member.mic, false);
@@ -202,4 +203,9 @@ test("LiveKit の入室券：HS256 で署名され、部屋名と本人が入っ
 
 test("席の id から座標を引ける", () => {
   assert.equal(SEAT_BY_ID.get("pomo-0").area, "pomodoro");
+  assert.equal(SEATS.filter((s) => s.area === "ondemand").length, 10);
+});
+
+test("入室した人は通路に立つ（エリアの中に湧かない）", () => {
+  for (let i = 0; i < 20; i++) assert.equal(newMember({ id: "x", name: "x", icon: "/x" }, i).area, "hall", String(i));
 });

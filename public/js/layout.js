@@ -1,77 +1,108 @@
 // 部屋の間取り。サーバーと画面の両方がこのファイルを読み込む。
 // 座標は「論理座標」（幅1000×高さ640）。画面側で端末の大きさに合わせて拡大縮小する。
+// 背景の絵（public/img/room.svg）もこの間取りから描くので、変えたら `npm run draw` を実行する。
 
 export const ROOM_W = 1000;
 export const ROOM_H = 640;
 
 // 入口（初めて入ったときに立つ場所）
-export const ENTRANCE = { x: 500, y: 350 };
+export const ENTRANCE = { x: 600, y: 380 };
 
+// door: 通路に面した入口（side と、その辺の上での位置 at）
+// label: エリア名の札を置く場所（省略すると左上）
+// prompt / placeholder: 席に座るときの質問
 export const AREAS = [
+  {
+    id: "ondemand",
+    name: "オンデマンド授業エリア",
+    short: "オンデマンド",
+    emoji: "🎧",
+    rect: { x: 20, y: 20, w: 560, h: 330 },
+    door: { side: "right", at: 185, w: 64 },
+    label: { x: 36, y: 172 },
+    note: "メインの場所。ブースに入って、それぞれ自分の授業を見よう。動画は各自のタブで開いてください。",
+    prompt: "このブースで、何を見ますか？",
+    placeholder: "例：メディア論 第6回、プロジェクトマネジメント",
+  },
   {
     id: "study",
     name: "自習エリア",
     emoji: "📚",
-    rect: { x: 20, y: 20, w: 460, h: 300 },
+    rect: { x: 620, y: 20, w: 360, h: 300 },
+    door: { side: "bottom", at: 800, w: 70 },
     note: "復習、創作、課題など、好きな作業をどうぞ。",
   },
   {
     id: "lounge",
     name: "談話室",
     emoji: "☕",
-    rect: { x: 520, y: 20, w: 460, h: 250 },
+    rect: { x: 20, y: 410, w: 380, h: 210 },
+    door: { side: "top", at: 210, w: 70 },
     note: "入ると会話が聞こえます。マイクは自分でオンにしたときだけ使われます。",
+    prompt: "ここで、何をしますか？",
+    placeholder: "例：授業の感想を話したい、休憩中",
   },
   {
     id: "pomodoro",
     name: "ポモドーロエリア",
     emoji: "🍅",
-    rect: { x: 20, y: 380, w: 300, h: 240 },
+    rect: { x: 430, y: 410, w: 250, h: 210 },
+    door: { side: "top", at: 555, w: 64 },
     note: "集中と休憩を区切って作業する場所。タイマーは準備中です。",
-  },
-  {
-    id: "video",
-    name: "ビデオ視聴エリア",
-    emoji: "🎬",
-    rect: { x: 350, y: 380, w: 300, h: 240 },
-    note: "オンデマンド動画や授業を見る場所。動画は各自のタブで開いてください。",
   },
   {
     id: "live",
     name: "ライブ授業エリア",
     emoji: "📡",
-    rect: { x: 680, y: 310, w: 300, h: 310 },
-    note: "ライブ授業を見る人が集まる場所。授業後は談話室でも話せます。",
+    rect: { x: 710, y: 410, w: 270, h: 210 },
+    door: { side: "top", at: 845, w: 64 },
+    note: "ライブ授業は各自の画面で。授業の前に集まったり、終わったあとに話したりする場所です。",
+    placeholder: "例：16時からのライブ授業待ち",
   },
 ];
 
 export const HALLWAY = { id: "hall", name: "通路", emoji: "🚶" };
 
+// オンデマンドの個別ブース（上下2列×5）
+export const BOOTHS = [0, 1, 2, 3, 4].flatMap((i) => {
+  const x = 40 + i * 104;
+  return [
+    { id: `booth-${i + 1}`, no: i + 1, row: "top", x, y: 30, w: 104, h: 115 },
+    { id: `booth-${i + 6}`, no: i + 6, row: "bottom", x, y: 225, w: 104, h: 115 },
+  ];
+});
+
 // 座席。area は座席があるエリアの id。
 export const SEATS = [
+  // オンデマンド：ブースに1席ずつ（机に向かって座る）
+  ...BOOTHS.map((b) => ({
+    id: b.id,
+    area: "ondemand",
+    x: b.x + b.w / 2,
+    y: b.row === "top" ? 98 : 272,
+    booth: b.no,
+  })),
   // 自習エリア：長机2つ（上下に3席ずつ）
   ...[0, 1].flatMap((t) =>
-    [130, 250, 370].flatMap((x, i) => [
-      { id: `study-${t}-u${i}`, area: "study", x, y: t === 0 ? 70 : 200, table: t },
-      { id: `study-${t}-d${i}`, area: "study", x, y: t === 0 ? 150 : 280, table: t },
+    [700, 800, 900].flatMap((x, i) => [
+      { id: `study-${t}-u${i}`, area: "study", x, y: t === 0 ? 65 : 205, table: t },
+      { id: `study-${t}-d${i}`, area: "study", x, y: t === 0 ? 145 : 285, table: t },
     ])
   ),
   // 談話室：ソファ（上下）
-  ...[620, 750, 880].flatMap((x, i) => [
-    { id: `lounge-u${i}`, area: "lounge", x, y: 80 },
-    { id: `lounge-d${i}`, area: "lounge", x, y: 215 },
+  ...[110, 210, 310].flatMap((x, i) => [
+    { id: `lounge-u${i}`, area: "lounge", x, y: 462 },
+    { id: `lounge-d${i}`, area: "lounge", x, y: 572 },
   ]),
   // ポモドーロ：丸テーブルを囲む4席
-  { id: "pomo-0", area: "pomodoro", x: 110, y: 470 },
-  { id: "pomo-1", area: "pomodoro", x: 230, y: 470 },
-  { id: "pomo-2", area: "pomodoro", x: 110, y: 570 },
-  { id: "pomo-3", area: "pomodoro", x: 230, y: 570 },
-  // ビデオ視聴：スクリーン前に4席
-  ...[410, 470, 530, 590].map((x, i) => ({ id: `video-${i}`, area: "video", x, y: 540 })),
-  // ライブ授業：2列×3席
-  ...[750, 830, 910].flatMap((x, i) => [
-    { id: `live-a${i}`, area: "live", x, y: 460 },
-    { id: `live-b${i}`, area: "live", x, y: 560 },
+  { id: "pomo-0", area: "pomodoro", x: 497, y: 468 },
+  { id: "pomo-1", area: "pomodoro", x: 613, y: 468 },
+  { id: "pomo-2", area: "pomodoro", x: 497, y: 565 },
+  { id: "pomo-3", area: "pomodoro", x: 613, y: 565 },
+  // ライブ授業：テーブルをはさんで3席ずつ
+  ...[770, 845, 920].flatMap((x, i) => [
+    { id: `live-a${i}`, area: "live", x, y: 478 },
+    { id: `live-b${i}`, area: "live", x, y: 568 },
   ]),
 ];
 
