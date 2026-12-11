@@ -462,3 +462,5 @@ img { display: block; }
 .schedule-faces span { margin-left: 10px; }
 .schedule-item .btn { grid-column: 2; grid-row: 1 / span 3; }
 .onair { margin-left: 6px; background: #e0473c; color: #fff; border-radius: 4px; padding: 1px 5px; font-size: 10px; }
+.btn-stand { background: var(--accent-soft); color: var(--accent-dark); border-color: #c6d8b5; }
+.btn-stand:hover { background: #d6e6c6; }

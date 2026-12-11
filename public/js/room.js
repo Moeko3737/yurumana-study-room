@@ -389,6 +389,14 @@ export class RoomView {
       if (!dirs[e.key] || isTyping() || document.querySelector("dialog[open]")) return;
       if (!$("#tutorial").hidden) return;
       e.preventDefault();
+      // 座っているあいだは矢印キーで動かない（うっかり席を立たないように）
+      if (this.members.get(this.me.id)?.seat) {
+        if (!this.seatKeyHinted) {
+          this.seatKeyHinted = true;
+          toast("座っているあいだは動きません。下の「席を立つ」から立てます");
+        }
+        return;
+      }
       if (!this.keys.size) {
         this.walkToken++; // タップで歩いている途中なら、矢印キーを優先
         this.startWalking();
