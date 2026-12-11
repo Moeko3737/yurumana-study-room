@@ -5,6 +5,7 @@ import { applyAction, newMember, cleanLine } from "../src/room-logic.js";
 import { RoomCore } from "../src/room-core.js";
 import { AccountsStore } from "../src/accounts-store.js";
 import { livekitToken } from "../src/livekit.js";
+import { occurrences, isValidOcc, tokyoDate, classId } from "../public/js/live.js";
 import { SEATS, AREAS, SEAT_BY_ID, areaAt } from "../public/js/layout.js";
 import { fakeSql, fakeRoomCtx, FakeSocket } from "./fakes.js";
 
@@ -208,4 +209,54 @@ test("席の id から座標を引ける", () => {
 
 test("入室した人は通路に立つ（エリアの中に湧かない）", () => {
   for (let i = 0; i < 20; i++) assert.equal(newMember({ id: "x", name: "x", icon: "/x" }, i).area, "hall", String(i));
+});
+
+const CLASSES = [
+  { day: "月", start: "16:00", end: "17:30", title: "メディア論" },
+  { day: "水", start: "19:00", end: "20:30", title: "PM", until: "2026-12-31", skip: ["2026-12-16"] },
+];
+
+test("時間割：日本時間で次の回が出る。終わった回・休講・期間外は出ない", () => {
+  // 2026-12-14 は月曜。日本時間 15:00 = UTC 06:00
+  const now = new Date("2026-12-14T06:00:00Z");
+  const list = occurrences(CLASSES, now, 30);
+  assert.equal(list[0].occ, "月-16:00-メディア論@2026-12-14");
+  assert.equal(list[0].start.toISOString(), "2026-12-14T07:00:00.000Z");
+  const pm = list.filter((o) => o.cls.title === "PM").map((o) => o.date);
+  assert.deepEqual(pm, ["2026-12-23", "2026-12-30"]); // 16日は休講、1月は期間外
+  // 授業が終わったあとは今日の回は出ない（日本時間 18:00）
+  assert.notEqual(occurrences(CLASSES, new Date("2026-12-14T09:00:00Z"), 1)[0]?.date, "2026-12-14");
+  // 日本時間の日付（UTC だと前日でも、日本ではもう翌日）
+  assert.equal(tokyoDate(new Date("2026-12-14T16:00:00Z")), "2026-12-15");
+});
+
+test("時間割：「見る」は実在する近い回だけ", () => {
+  const now = new Date("2026-12-14T06:00:00Z");
+  assert.equal(isValidOcc(CLASSES, "月-16:00-メディア論@2026-12-14", now), true);
+  assert.equal(isValidOcc(CLASSES, "月-16:00-メディア論@2026-12-15", now), false); // 曜日が違う
+  assert.equal(isValidOcc(CLASSES, "月-16:00-メディア論@2027-02-01", now), false); // 遠すぎる
+  assert.equal(isValidOcc(CLASSES, "水-19:00-PM@2026-12-16", now), false); // 休講
+  assert.equal(isValidOcc(CLASSES, "なにか@2026-12-14", now), false);
+});
+
+test("部屋：「見る」を押すと全員に届き、あとから入った人にも見える", () => {
+  const today = tokyoDate();
+  const dayName = ["日", "月", "火", "水", "木", "金", "土"][new Date(`${today}T00:00:00Z`).getUTCDay()];
+  const classes = [{ day: dayName, start: "23:58", end: "23:59", title: "テスト授業" }];
+  const ctx = fakeRoomCtx();
+  const room = new RoomCore(ctx, classes);
+  const a = new FakeSocket();
+  const b = new FakeSocket();
+  room.accept(a, alice, "main");
+  room.accept(b, bob, "main");
+  const occ = `${classId(classes[0])}@${today}`;
+  room.message(a, JSON.stringify({ t: "attend", occ, on: true }));
+  assert.equal(b.last("attend").who.name, "ありす");
+  const c = new FakeSocket();
+  room.accept(c, { id: "u-c", name: "しー", icon: "/x" }, "main");
+  assert.equal(c.sent[0].attend[occ][0].uid, "u-alice");
+  room.message(a, JSON.stringify({ t: "attend", occ, on: false }));
+  assert.equal(b.last("attend").on, false);
+  room.message(a, JSON.stringify({ t: "attend", occ: "うそ@2026-01-01", on: true }));
+  assert.equal(a.last().t, "error");
 });

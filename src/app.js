@@ -2,6 +2,8 @@
 // Durable Object の本体は index.js にあり、ここでは env.ACCOUNTS / env.ROOM を通して呼び出す。
 
 import { livekitToken } from "./livekit.js";
+import { LIVE_CLASSES } from "./live-schedule.js";
+import { classId } from "../public/js/live.js";
 
 const COOKIE = "ym_session";
 const SESSION_DAYS = 30;
@@ -156,6 +158,11 @@ export async function handle(request, env) {
     await room(env, user.isDemo ? "demo" : "main").kick(user.id);
     await accounts(env).deleteUser(user.id);
     return json({ ok: true }, 200, { "set-cookie": clearCookie(url) });
+  }
+
+  // ライブ授業の時間割（ログインした人だけが見られる）
+  if (path === "/api/schedule" && method === "GET") {
+    return json({ classes: LIVE_CLASSES.map((c) => ({ ...c, id: classId(c) })) });
   }
 
   if (path === "/api/me/tutorial" && method === "POST") {

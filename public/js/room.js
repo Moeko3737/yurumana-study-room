@@ -2,7 +2,8 @@
 
 import { AREAS, SEATS, ROOM_W, ROOM_H, areaAt, areaInfo, clampPos } from "./layout.js";
 import { Voice } from "./voice.js";
-import { toast } from "./util.js";
+import { api, toast } from "./util.js";
+import { occurrences, tokyoDate, hhmm, dayLabel } from "./live.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const h = (tag, cls, text) => {
@@ -72,6 +73,7 @@ export class RoomView {
     this.bindSeatBar();
     this.fit();
     this.connect();
+    this.initLive();
   }
 
   // ---------- 後片づけ ----------
@@ -84,6 +86,7 @@ export class RoomView {
     this.destroyed = true;
     this.cleanups.forEach((f) => f());
     clearInterval(this.pingTimer);
+    clearInterval(this.liveTimer);
     clearTimeout(this.retryTimer);
     cancelAnimationFrame(this.raf);
     this.voice.leave();
@@ -113,6 +116,14 @@ export class RoomView {
       Object.assign(label.style, { left: `${pos.x}px`, top: `${pos.y}px` });
       room.append(label);
     }
+
+    // ライブ授業エリアの時間割ボード（押すと一覧が開く）
+    const board = h("button", "board-btn");
+    board.type = "button";
+    board.setAttribute("aria-label", "ライブ授業の時間割を見る");
+    board.title = "ライブ授業の時間割";
+    Object.assign(board.style, { left: "872px", top: "418px" });
+    room.append(board);
 
     // 椅子は絵の上に重ねた、押せる透明のボタン
     for (const s of SEATS) {
@@ -244,6 +255,7 @@ export class RoomView {
         this.avatars.clear();
         for (const m of data.members) this.upsert(m, true);
         this.chats = data.chat || {};
+        this.attend = data.attend || {};
         this.renderChat();
         this.renderPeople();
         this.renderSeats();
@@ -272,8 +284,17 @@ export class RoomView {
         break;
       case "purge":
         for (const ch of Object.keys(this.chats)) this.chats[ch] = this.chats[ch].filter((m) => m.uid !== data.uid);
+        for (const occ of Object.keys(this.attend)) this.attend[occ] = this.attend[occ].filter((w) => w.uid !== data.uid);
         this.renderChat();
         break;
+      case "attend": {
+        const list = (this.attend[data.occ] || []).filter((w) => w.uid !== data.who.uid);
+        if (data.on) list.push(data.who);
+        this.attend[data.occ] = list;
+        if ($("#schedule-dialog").open) this.renderSchedule();
+        if (this.myArea === "live") this.renderBanner();
+        break;
+      }
       case "error": {
         toast(data.message);
         // 席に座れなかったときなどは、サーバーの状態に戻す
@@ -341,6 +362,7 @@ export class RoomView {
   bindInput() {
     // 床や椅子をタップ・クリック
     this.on(this.room, "click", (e) => {
+      if (e.target.closest(".board-btn")) return this.openSchedule();
       const seatEl = e.target.closest(".seat");
       if (seatEl) return this.askSit(seatEl.dataset.seat);
       const p = this.toLogical(e.clientX, e.clientY);
@@ -535,6 +557,8 @@ export class RoomView {
           ? "行きたい場所をタップすると移動します。椅子を選ぶと座れます。"
           : "行きたい場所をクリック、または矢印キーで移動します。椅子を選ぶと座れます。")
     );
+
+    if (this.myArea === "live") el.append(this.liveBox());
 
     if (this.myArea === "lounge") {
       const box = h("div", "voice");
@@ -753,5 +777,116 @@ export class RoomView {
       this.unread++;
       this.renderUnread();
     }
+  }
+
+  // ---------- ライブ授業 ----------
+  initLive() {
+    this.classes = [];
+    this.attend = this.attend || {};
+    this.notified = new Set();
+    api("/api/schedule")
+      .then((d) => {
+        this.classes = d.classes || [];
+        this.tickLive();
+      })
+      .catch(() => {});
+    this.liveTimer = setInterval(() => this.tickLive(), 30000);
+    this.on($("#schedule-dialog .schedule-list"), "click", (e) => {
+      const btn = e.target.closest("[data-occ]");
+      if (!btn) return;
+      const on = btn.getAttribute("aria-pressed") !== "true";
+      this.send({ t: "attend", occ: btn.dataset.occ, on });
+    });
+  }
+
+  // 30秒ごと：始まる10分前のお知らせと、案内の「あと◯分」の更新
+  tickLive() {
+    const now = new Date();
+    for (const o of occurrences(this.classes, now, 1)) {
+      const min = (o.start - now) / 60000;
+      if (min > 0 && min <= 10 && !this.notified.has(o.occ)) {
+        this.notified.add(o.occ);
+        toast(`📡 ${Math.ceil(min)}分後に「${o.cls.title}」のライブ授業が始まります`, 9000);
+      }
+    }
+    if (this.myArea === "live") this.renderBanner();
+  }
+
+  liveBox() {
+    const box = h("div", "voice live-next");
+    const now = new Date();
+    const today = tokyoDate(now);
+    const next = occurrences(this.classes, now, 1).find((o) => o.date === today);
+    let text;
+    if (!this.classes.length) text = "📅 時間割はまだ登録されていません";
+    else if (!next) text = "📅 今日のライブ授業はもうありません";
+    else if (next.start <= now) text = `🔴 いま配信中：${next.cls.title}（〜${hhmm(next.end)}）`;
+    else {
+      const min = Math.ceil((next.start - now) / 60000);
+      const wait = min < 60 ? `あと${min}分` : `あと${Math.floor(min / 60)}時間${min % 60 ? `${min % 60}分` : ""}`;
+      text = `⏰ このあと ${hhmm(next.start)}〜 ${next.cls.title}（${wait}）`;
+    }
+    box.append(h("span", "voice-state", text));
+    const n = next ? (this.attend[next.occ] || []).length : 0;
+    if (n) box.append(h("span", "voice-state", `👀 ${n}人が見る予定`));
+    const b = h("button", "btn btn-small", "📅 時間割");
+    b.onclick = () => this.openSchedule();
+    box.append(b);
+    return box;
+  }
+
+  openSchedule() {
+    this.renderSchedule();
+    $("#schedule-dialog").showModal();
+  }
+
+  renderSchedule() {
+    const list = $("#schedule-dialog .schedule-list");
+    const now = new Date();
+    const items = occurrences(this.classes, now, 7);
+    if (!items.length) {
+      list.replaceChildren(
+        h("li", "chat-empty", this.classes.length ? "この1週間のライブ授業はありません。" : "まだ時間割が登録されていません。")
+      );
+      return;
+    }
+    let lastDate = null;
+    const nodes = [];
+    for (const o of items) {
+      if (o.date !== lastDate) {
+        nodes.push(h("li", "schedule-day", dayLabel(o.date, now)));
+        lastDate = o.date;
+      }
+      const li = h("li", "schedule-item");
+      const live = o.start <= now;
+      const time = h("div", "schedule-time", `${hhmm(o.start)}〜${hhmm(o.end)}`);
+      if (live) time.append(h("span", "onair", "配信中"));
+      const title = h("div", "schedule-title", o.cls.title);
+      if (o.cls.url) {
+        const a = h("a", "", "公式ページ ↗");
+        a.href = o.cls.url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        title.append(" ", a);
+      }
+      const who = this.attend[o.occ] || [];
+      const mine = who.some((w) => w.uid === this.me.id);
+      const faces = h("div", "schedule-faces");
+      for (const w of who.slice(0, 6)) {
+        const img = h("img");
+        img.src = w.icon;
+        img.alt = w.name;
+        img.title = w.name;
+        faces.append(img);
+      }
+      if (who.length > 6) faces.append(h("span", "", `+${who.length - 6}`));
+      const btn = h("button", `btn btn-small ${mine ? "btn-primary" : "btn-ghost"}`, mine ? "👀 見る！" : "見る");
+      btn.type = "button";
+      btn.dataset.occ = o.occ;
+      btn.setAttribute("aria-pressed", String(mine));
+      li.append(time, title, faces, btn);
+      nodes.push(li);
+    }
+    list.replaceChildren(...nodes);
   }
 }

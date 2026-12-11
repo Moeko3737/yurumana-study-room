@@ -4,13 +4,25 @@
 
 import { applyAction, newMember, publicMember, DEMO_NPCS } from "./room-logic.js";
 import { CHANNELS } from "../public/js/layout.js";
+import { isValidOcc, tokyoDate } from "../public/js/live.js";
+import { LIVE_CLASSES } from "./live-schedule.js";
 
 const CHAT_KEEP_MS = 24 * 60 * 60 * 1000; // チャットは24時間で消える（保存期間は仮）
 const CHAT_KEEP_COUNT = 50; // 1チャンネルあたり最新50件まで
 
 export class RoomCore {
-  constructor(ctx) {
+  constructor(ctx, classes = LIVE_CLASSES) {
     this.ctx = ctx;
+    this.classes = classes;
+    // ライブ授業の「見る」
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS attend (
+      occ TEXT NOT NULL,
+      date TEXT NOT NULL,
+      uid TEXT NOT NULL,
+      name TEXT NOT NULL,
+      icon TEXT NOT NULL,
+      PRIMARY KEY (occ, uid)
+    )`);
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS chat (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       ch TEXT NOT NULL,
@@ -93,8 +105,43 @@ export class RoomCore {
       kind,
       members: this.members(kind).map(publicMember),
       chat: this.chatHistory(),
+      attend: this.attendList(),
     });
     this.broadcast({ t: "join", member: publicMember(member) }, ws);
+  }
+
+  // 昨日より前の「見る」は片づける
+  attendList() {
+    const sql = this.ctx.storage.sql;
+    const yesterday = tokyoDate(new Date(Date.now() - 24 * 60 * 60 * 1000));
+    sql.exec("DELETE FROM attend WHERE date < ?", yesterday);
+    const out = {};
+    for (const r of sql.exec("SELECT occ, uid, name, icon FROM attend ORDER BY rowid").toArray()) {
+      (out[r.occ] ||= []).push({ uid: r.uid, name: r.name, icon: r.icon });
+    }
+    return out;
+  }
+
+  attend(ws, member, msg) {
+    if (!isValidOcc(this.classes, msg.occ)) {
+      return this.send(ws, { t: "error", message: "その授業は見つかりません" });
+    }
+    const sql = this.ctx.storage.sql;
+    const on = msg.on === true;
+    if (on) {
+      const date = msg.occ.slice(msg.occ.lastIndexOf("@") + 1);
+      sql.exec(
+        "INSERT OR REPLACE INTO attend (occ, date, uid, name, icon) VALUES (?, ?, ?, ?, ?)",
+        msg.occ,
+        date,
+        member.id,
+        member.name,
+        member.icon
+      );
+    } else {
+      sql.exec("DELETE FROM attend WHERE occ = ? AND uid = ?", msg.occ, member.id);
+    }
+    this.broadcast({ t: "attend", occ: msg.occ, on, who: { uid: member.id, name: member.name, icon: member.icon } });
   }
 
   message(ws, raw) {
@@ -106,6 +153,7 @@ export class RoomCore {
     } catch {
       return this.send(ws, { t: "error", message: "メッセージを読み取れませんでした" });
     }
+    if (msg && msg.t === "attend") return this.attend(ws, att.member, msg);
 
     const occupied = new Set(
       this.members(att.kind)
@@ -175,6 +223,7 @@ export class RoomCore {
     }
     // その人のチャットも消す
     this.ctx.storage.sql.exec("DELETE FROM chat WHERE uid = ?", userId);
+    this.ctx.storage.sql.exec("DELETE FROM attend WHERE uid = ?", userId);
     this.broadcast({ t: "purge", uid: userId });
   }
 
