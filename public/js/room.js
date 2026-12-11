@@ -148,9 +148,11 @@ export class RoomView {
       const hgt = this.stage.clientHeight;
       if (!w || !hgt) return;
       const pad = 16;
-      let s = Math.min((w - pad * 2) / ROOM_W, (hgt - pad * 2) / ROOM_H);
-      // 縦長のスマホでは高さに合わせて大きめに表示し、横はスクロールで見る（アイコンを押しやすくする）
-      s = Math.max(s, Math.min(0.8, (hgt - pad * 2) / ROOM_H));
+      // スマホでは上にエリア案内が重なるので、そのぶん空ける
+      const top = MOBILE.matches ? 62 : pad;
+      let s = Math.min((w - pad * 2) / ROOM_W, (hgt - pad - top) / ROOM_H);
+      // 縦長のスマホでは高さいっぱいに大きく表示し、横はスクロールで見る（アイコンを押しやすくする）
+      if (MOBILE.matches) s = Math.max(s, Math.min(1, (hgt - pad - top) / ROOM_H));
       this.scale = s;
       this.room.style.transform = `scale(${s})`;
       if (!this.sizer) {
@@ -163,7 +165,7 @@ export class RoomView {
       Object.assign(this.sizer.style, {
         width: `${sw}px`,
         height: `${sh}px`,
-        margin: `${Math.max(pad, (hgt - sh) / 2)}px ${Math.max(pad, (w - sw) / 2)}px`,
+        margin: `${Math.max(top, (hgt - sh) / 2)}px ${Math.max(pad, (w - sw) / 2)}px ${pad}px`,
       });
     };
     resize();
@@ -178,12 +180,16 @@ export class RoomView {
   }
 
   // 自分が画面の外に出たら、見える位置までスクロールする
-  follow(m) {
+  follow(m, center = false) {
     const st = this.stage;
     const r = this.room.getBoundingClientRect();
     const sr = st.getBoundingClientRect();
     const px = r.left + m.x * this.scale;
     const py = r.top + m.y * this.scale;
+    if (center) {
+      st.scrollBy({ left: px - (sr.left + sr.width / 2), top: py - (sr.top + sr.height / 2), behavior: "smooth" });
+      return;
+    }
     const margin = 70;
     let dx = 0;
     let dy = 0;
@@ -373,9 +379,11 @@ export class RoomView {
     // 床や椅子をタップ・クリック
     this.on(this.room, "click", (e) => {
       if (e.target.closest(".board-btn")) return this.openSchedule();
+      const p = this.toLogical(e.clientX, e.clientY);
+      const me = this.members.get(this.me.id);
+      if (me && Math.hypot(p.x - me.x, p.y - me.y) < 24) return this.locate();
       const seatEl = e.target.closest(".seat");
       if (seatEl) return this.goToSeat(seatEl.dataset.seat);
-      const p = this.toLogical(e.clientX, e.clientY);
       this.walkTo(p.x, p.y);
     });
 
@@ -618,7 +626,26 @@ export class RoomView {
     if (this.chatTab === "area") this.renderChat();
   }
 
+  async toggleMic() {
+    if (this.myArea !== "lounge") return toast("マイクは☕談話室の中で使えます");
+    if (!this.config.voiceEnabled) return toast("音声はまだ準備中です");
+    if (this.voiceState !== "on") return toast("音声につながってから使えます");
+    const on = !this.voice.micOn;
+    try {
+      await this.voice.setMic(on);
+      this.send({ t: "mic", on });
+    } catch (e) {
+      toast(
+        e && e.name === "NotAllowedError"
+          ? "マイクの使用が許可されませんでした。ブラウザの設定を確認してください"
+          : "マイクをオンにできませんでした"
+      );
+    }
+    this.renderBanner();
+  }
+
   renderBanner() {
+    this.renderDock();
     const el = $("#area-banner");
     el.replaceChildren();
     if (this.bannerHidden || !this.myArea) return;
@@ -630,12 +657,19 @@ export class RoomView {
       this.bannerHidden = true;
       this.renderBanner();
     };
-    el.append(close, h("b", "", `${a.emoji} ${a.name}`), h("br"));
+    const title = h("button", "banner-title", `${a.emoji} ${a.name}`);
+    title.type = "button";
+    title.onclick = () => el.classList.toggle("is-open"); // スマホでは押すと説明が開く
+    el.append(close, title);
     el.append(
-      a.note ||
-        (MOBILE.matches
-          ? "行きたい場所をタップすると移動します。椅子を選ぶと座れます。"
-          : "行きたい場所をクリック、または矢印キーで移動します。椅子を選ぶと座れます。")
+      h(
+        "div",
+        "note",
+        a.note ||
+          (MOBILE.matches
+            ? "行きたい場所をタップすると移動します。椅子まで行くと座れます。"
+            : "行きたい場所をクリック、または矢印キーで移動します。椅子まで行くと座れます。")
+      )
     );
 
     if (this.myArea === "live") el.append(this.liveBox());
@@ -667,19 +701,9 @@ export class RoomView {
         if (s === "on") {
           const on = this.voice.micOn;
           const b = h("button", `btn btn-small mic-btn ${on ? "is-on" : ""}`, on ? "🎙 マイクON（押すとOFF）" : "🎙 マイクをオンにする");
-          b.onclick = async () => {
+          b.onclick = () => {
             b.disabled = true;
-            try {
-              await this.voice.setMic(!on);
-              this.send({ t: "mic", on: !on });
-            } catch (e) {
-              toast(
-                e && e.name === "NotAllowedError"
-                  ? "マイクの使用が許可されませんでした。ブラウザの設定を確認してください"
-                  : "マイクをオンにできませんでした"
-              );
-            }
-            this.renderBanner();
+            this.toggleMic();
           };
           box.append(b);
         }
@@ -697,6 +721,7 @@ export class RoomView {
       return a.name.localeCompare(b.name, "ja");
     });
     $("#people-count").textContent = String(people.length);
+    $("#dock .dock-count").textContent = String(people.length);
     list.replaceChildren(
       ...people.map((m) => {
         const li = h("li");
@@ -715,12 +740,8 @@ export class RoomView {
           h("span", "p-goal", m.goal ? `🎯 ${m.goal}` : "")
         );
         b.onclick = () => {
-          const el = this.avatars.get(m.id);
-          if (!el) return;
-          this.follow(m);
-          el.classList.remove("is-pulse");
-          void el.offsetWidth;
-          el.classList.add("is-pulse");
+          if (MOBILE.matches) this.setPeopleOpen(false);
+          this.pulse(m.id, true);
         };
         li.append(b);
         return li;
@@ -731,7 +752,9 @@ export class RoomView {
   // ---------- チャット ----------
   bindChat() {
     const open = storage("ym-chat-open");
-    this.setChatOpen(open === null ? !MOBILE.matches : open === "1");
+    // スマホでは最初はチャットを閉じて、部屋を広く見せる
+    this.setChatOpen(MOBILE.matches ? false : open === null ? true : open === "1");
+    this.bindDock();
 
     this.on($("#chat-toggle"), "click", () => this.setChatOpen(this.app.classList.contains("chat-closed")));
     this.on($(".chat-close"), "click", () => this.setChatOpen(false));
@@ -773,6 +796,8 @@ export class RoomView {
 
   setChatOpen(open) {
     this.app.classList.toggle("chat-closed", !open);
+    if (open && MOBILE.matches) this.app.classList.remove("people-open");
+    this.renderDock();
     storage("ym-chat-open", open ? "1" : "0");
     if (open) {
       this.unread = 0;
@@ -783,9 +808,10 @@ export class RoomView {
   }
 
   renderUnread() {
-    const el = $("#chat-toggle .unread");
-    el.hidden = !this.unread;
-    el.textContent = this.unread > 9 ? "9+" : String(this.unread);
+    for (const el of document.querySelectorAll("#chat-toggle .unread, #dock .unread")) {
+      el.hidden = !this.unread;
+      el.textContent = this.unread > 9 ? "9+" : String(this.unread);
+    }
   }
 
   renderChatTabs() {
@@ -968,5 +994,53 @@ export class RoomView {
       nodes.push(li);
     }
     list.replaceChildren(...nodes);
+  }
+
+  // ---------- スマホの下のツールバー ----------
+  bindDock() {
+    this.on($("#dock"), "click", (e) => {
+      const act = e.target.closest("[data-dock]")?.dataset.dock;
+      if (act === "locate") this.locate();
+      if (act === "people") this.setPeopleOpen(!this.app.classList.contains("people-open"));
+      if (act === "chat") this.setChatOpen(this.app.classList.contains("chat-closed"));
+      if (act === "mic") this.toggleMic();
+      if (act === "schedule") this.openSchedule();
+    });
+    this.on($(".people-close"), "click", () => this.setPeopleOpen(false));
+  }
+
+  setPeopleOpen(open) {
+    this.app.classList.toggle("people-open", open);
+    if (open && MOBILE.matches) this.app.classList.add("chat-closed");
+    this.renderDock();
+  }
+
+  renderDock() {
+    const dock = $("#dock");
+    if (!dock) return;
+    const btn = (k) => dock.querySelector(`[data-dock="${k}"]`);
+    btn("people").classList.toggle("is-active", this.app.classList.contains("people-open"));
+    btn("chat").classList.toggle("is-active", !this.app.classList.contains("chat-closed"));
+    const mic = btn("mic");
+    const usable = this.myArea === "lounge" && this.config.voiceEnabled && this.voiceState === "on";
+    const on = usable && this.voice.micOn;
+    mic.setAttribute("aria-disabled", String(!usable));
+    mic.classList.toggle("is-on", on);
+    mic.querySelector("em").textContent = on ? "マイクON" : "マイク";
+  }
+
+  // 自分の場所を真ん中に出して、光らせる
+  locate() {
+    this.pulse(this.me.id, true);
+  }
+
+  pulse(id, center) {
+    const m = this.members.get(id);
+    const el = this.avatars.get(id);
+    if (!m || !el) return;
+    this.follow(m, center);
+    el.classList.remove("is-pulse");
+    void el.offsetWidth;
+    el.classList.add("is-pulse");
   }
 }

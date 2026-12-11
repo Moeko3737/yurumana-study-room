@@ -96,8 +96,17 @@
       </aside>
     </div>
 
+    <!-- スマホ用の下のツールバー -->
+    <nav id="dock" class="dock" aria-label="操作">
+      <button type="button" data-dock="locate"><span aria-hidden="true">📍</span>じぶん</button>
+      <button type="button" data-dock="people"><span aria-hidden="true">👥</span>みんな<b class="dock-count"></b></button>
+      <button type="button" data-dock="mic"><span aria-hidden="true">🎙</span><em>マイク</em></button>
+      <button type="button" data-dock="chat"><span aria-hidden="true">💬</span>チャット<i class="unread" hidden></i></button>
+      <button type="button" data-dock="schedule"><span aria-hidden="true">📅</span>時間割</button>
+    </nav>
+
     <footer class="people">
-      <div class="people-head">入室中 <b id="people-count">0</b>人</div>
+      <div class="people-head">入室中 <b id="people-count">0</b>人<button class="icon-btn people-close" type="button" aria-label="閉じる">✕</button></div>
       <ul id="people-list" class="people-list"></ul>
     </footer>
   </div>

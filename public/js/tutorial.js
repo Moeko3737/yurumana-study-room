@@ -2,6 +2,7 @@
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const touch = () => window.matchMedia("(pointer: coarse)").matches;
+const phone = () => window.matchMedia("(max-width: 760px)").matches;
 
 function steps() {
   return [
@@ -29,18 +30,20 @@ function steps() {
       body: "書いた内容は、アイコンのそばと参加者一覧に出ます。座ったあとも画面下の「目標を変える」から書き直せます。",
     },
     {
-      target: ".people",
+      target: phone() ? '#dock [data-dock="people"]' : ".people",
       title: "参加者一覧",
-      body: "入室中の人が並びます。名前・いるエリア・目標が見渡せます。押すと、その人の場所が光ります。",
+      body: phone()
+        ? "下の「👥みんな」で、入室中の人の名前・いるエリア・目標が見渡せます。押すとその人の場所が光ります。「📍じぶん」で自分の場所に戻れます。"
+        : "入室中の人が並びます。名前・いるエリア・目標が見渡せます。押すと、その人の場所が光ります。",
     },
     {
-      target: ".board-btn",
-      pad: 8,
+      target: phone() ? '#dock [data-dock="schedule"]' : ".board-btn",
+      pad: phone() ? 4 : 8,
       title: "ライブ授業の時間割",
       body: "📡ライブ授業エリアの時間割ボードを押すと、1週間の予定が見られます。「見る」を押すと同じ授業を見る人がわかって、始まる10分前にはお知らせが出ます。",
     },
     {
-      target: "#chat-toggle",
+      target: phone() ? '#dock [data-dock="mic"]' : "#chat-toggle",
       pad: 6,
       title: "話したくなったら",
       body: "☕談話室に入ると会話が聞こえます。マイクは自分でオンにしたときだけ使われます。文字なら💬チャットへ。静かに過ごしたいときは閉じたままでOKです。",

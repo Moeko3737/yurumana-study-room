@@ -150,6 +150,7 @@ img { display: block; }
 
 /* ---------- 自習室の画面 ---------- */
 .app {
+  position: relative;
   height: 100%;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) var(--people-h);
@@ -464,3 +465,74 @@ img { display: block; }
 .onair { margin-left: 6px; background: #e0473c; color: #fff; border-radius: 4px; padding: 1px 5px; font-size: 10px; }
 .btn-stand { background: var(--accent-soft); color: var(--accent-dark); border-color: #c6d8b5; }
 .btn-stand:hover { background: #d6e6c6; }
+
+/* ---------- エリア案内（共通） ---------- */
+.banner-title { all: unset; font-weight: 800; font-size: 15px; cursor: default; }
+.area-banner .note { margin-top: 2px; }
+
+/* ---------- スマホの下のツールバー ---------- */
+.dock { display: none; }
+.people-close { display: none; }
+
+@media (max-width: 760px) {
+  :root { --dock-h: 62px; }
+  .app { grid-template-rows: auto minmax(0, 1fr) auto; }
+  .top-actions .chat-toggle { display: none; }
+
+  /* 部屋を広く：案内は地図の上に小さく重ねる */
+  .area-banner {
+    position: absolute; top: 8px; left: 8px; right: 8px; z-index: 6;
+    border: none; border-radius: 14px; padding: 7px 12px;
+    background: rgba(255, 253, 248, .96); box-shadow: var(--shadow);
+    font-size: 12px;
+  }
+  .banner-title { cursor: pointer; font-size: 14px; }
+  .banner-title::after { content: " ⓘ"; font-weight: 400; color: var(--sub); font-size: 12px; }
+  .area-banner .note { display: none; }
+  .area-banner.is-open .note { display: block; }
+  .area-banner .voice { margin-top: 4px; }
+  .area-banner .mic-btn { display: none; } /* マイクは下のツールバーで */
+
+  .dock {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px;
+    background: var(--paper); border-top: 1px solid var(--line);
+    padding: 4px 6px; padding-bottom: max(4px, env(safe-area-inset-bottom));
+    z-index: 10;
+  }
+  .dock button {
+    position: relative;
+    display: grid; justify-items: center; align-content: center; gap: 1px;
+    min-height: 54px; border: none; background: transparent; border-radius: 14px;
+    font: inherit; font-size: 11px; font-weight: 700; color: var(--sub);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .dock button span { font-size: 22px; line-height: 1.1; }
+  .dock button em { font-style: normal; }
+  .dock button:active { background: #f0e8dc; }
+  .dock button.is-active { background: var(--accent-soft); color: var(--accent-dark); }
+  .dock button[data-dock="mic"][aria-disabled="true"] { opacity: .4; }
+  .dock button.is-on { background: var(--accent); color: #fff; }
+  .dock .dock-count { position: absolute; top: 4px; right: calc(50% - 22px); font-size: 10px; background: var(--ink); color: #fff; border-radius: 999px; min-width: 16px; padding: 0 4px; }
+  .dock .unread { position: absolute; top: 4px; right: calc(50% - 24px); font-style: normal; }
+
+  /* 参加者一覧とチャットは、下から出てくるシート */
+  .people { display: none; }
+  .app.people-open .people,
+  .chat {
+    position: absolute; left: 0; right: 0;
+    bottom: calc(var(--dock-h) + env(safe-area-inset-bottom));
+    height: 58%; z-index: 9;
+    border-radius: 18px 18px 0 0; box-shadow: 0 -10px 30px rgba(0,0,0,.15);
+  }
+  .app.people-open .people { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 12px; }
+  .people-head { display: flex; align-items: center; gap: 4px; font-size: 13px; }
+  .people-head b { display: inline; font-size: 16px; }
+  .people-close { display: inline-block; margin-left: auto; width: 30px; height: 30px; font-size: 14px; }
+  .app.people-open .people-list { flex-direction: column; overflow-x: hidden; overflow-y: auto; }
+  .person { width: 100%; }
+  .chat { height: 62%; }
+  .chat-form { padding-bottom: 10px; }
+  .seat-bar { bottom: 12px; }
+  /* お知らせは下のツールバーの上に出す（上の案内と重ならないように） */
+  .toast { top: auto; bottom: calc(var(--dock-h) + 16px + env(safe-area-inset-bottom)); border-radius: 16px; text-align: center; }
+}
