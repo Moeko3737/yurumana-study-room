@@ -640,3 +640,8 @@ img { display: block; }
 .today-mocchi { grid-column: 2; grid-row: 1 / span 4; height: 86px; width: auto; align-self: center; }
 .tutorial-mocchi { position: absolute; right: 16px; top: -58px; height: 76px; width: auto; filter: drop-shadow(0 4px 6px rgba(70, 44, 22, .18)); } /* カードのふちから顔をのぞかせる */
 @media (max-width: 380px) { .today-mocchi { height: 66px; } }
+.room-mascot {
+  position: absolute; width: auto; transform: translate(-50%, -100%);
+  pointer-events: none; z-index: 1;
+  filter: drop-shadow(0 3px 3px rgba(70, 44, 22, .2));
+}

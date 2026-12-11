@@ -1,6 +1,6 @@
 // 部屋の中：描画・移動・着席・目標・参加者一覧・チャット・談話室の音声。
 
-import { AREAS, SEATS, ROOM_W, ROOM_H, areaAt, areaInfo, clampPos } from "./layout.js";
+import { AREAS, SEATS, MASCOTS, ROOM_W, ROOM_H, areaAt, areaInfo, clampPos } from "./layout.js";
 import { Voice } from "./voice.js";
 import { api, toast } from "./util.js";
 import { occurrences, tokyoDate, hhmm, dayLabel } from "./live.js";
@@ -129,6 +129,16 @@ export class RoomView {
       const pos = a.label || { x: a.rect.x + 16, y: a.rect.y + 14 };
       Object.assign(label.style, { left: `${pos.x}px`, top: `${pos.y}px` });
       room.append(label);
+    }
+
+    // まなもっち（イラストをそのまま置く）
+    for (const m of MASCOTS) {
+      const img = h("img", "room-mascot");
+      img.src = m.src;
+      img.alt = m.label;
+      img.draggable = false;
+      Object.assign(img.style, { left: `${m.x}px`, top: `${m.y}px`, height: `${m.h}px` });
+      room.append(img);
     }
 
     // ライブ授業エリアの時間割ボード（押すと一覧が開く）

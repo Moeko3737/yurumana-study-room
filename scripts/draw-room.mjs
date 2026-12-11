@@ -368,7 +368,6 @@ SEATS.filter((s) => s.area === "lounge").forEach((s, i) => add(cushion(s.x, s.y,
 add(shadow(112, 500, 196, 34, 17));
 add(`<rect x="112" y="500" width="196" height="34" rx="17" fill="${C.wood}" stroke="${C.woodEdge}" stroke-width="1.5"/>`);
 add(mug(140, 517, "#f6efe6") + mug(163, 511, "#e7efe0", "#b5835a") + cookies(205, 517) + books(248, 517, 90) + mug(282, 518, "#f3e0d8", "#d98c6b"));
-add(mochi(372, 514, 0.55));
 add(plant(382, 600, 14));
 
 // --- ポモドーロ ---
@@ -396,7 +395,6 @@ add(plant(730, 604, 14) + plant(962, 604, 14));
 add(`<rect x="${ENTRANCE.x - 58}" y="${ENTRANCE.y - 20}" width="116" height="40" rx="20" fill="${C.sageLight}" stroke="${C.sage}" stroke-width="2"/>`);
 add(sprout(ENTRANCE.x - 32, ENTRANCE.y + 2, 0.8));
 add(`<text x="${ENTRANCE.x + 8}" y="${ENTRANCE.y + 6}" text-anchor="middle" font-size="15" font-weight="800" fill="#5f8650" font-family="'Hiragino Maru Gothic ProN','Zen Maru Gothic',sans-serif">ゆるまな</text>`);
-add(mochi(700, 372, 0.55));
 add(plant(600, 300, 14) + plant(600, 40, 14) + plant(405, 380, 13));
 
 

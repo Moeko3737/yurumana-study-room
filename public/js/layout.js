@@ -65,6 +65,12 @@ export const AREAS = [
 
 export const HALLWAY = { id: "hall", name: "通路", emoji: "🚶" };
 
+// 部屋に住んでいるまなもっち（飾り。x, y は足もとの中心、h は高さ）
+export const MASCOTS = [
+  { src: "/img/manamocchi-wave.png", x: 700, y: 392, h: 50, label: "入口で手をふるまなもっち" },
+  { src: "/img/manamocchi-read.png", x: 372, y: 538, h: 50, label: "談話室で本を読むまなもっち" },
+];
+
 // オンデマンドの個別ブース（上下2列×5）
 export const BOOTHS = [0, 1, 2, 3, 4].flatMap((i) => {
   const x = 40 + i * 104;
