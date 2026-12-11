@@ -1,6 +1,6 @@
 // 部屋の中：描画・移動・着席・目標・参加者一覧・チャット・談話室の音声。
 
-import { AREAS, SEATS, ENTRANCE, ROOM_W, ROOM_H, areaAt, areaInfo, clampPos } from "./layout.js";
+import { AREAS, SEATS, ROOM_W, ROOM_H, areaAt, areaInfo, clampPos } from "./layout.js";
 import { Voice } from "./voice.js";
 import { toast } from "./util.js";
 
@@ -100,53 +100,20 @@ export class RoomView {
     const room = this.room;
     room.replaceChildren();
 
+    // 家具・小物・壁は1枚の絵（scripts/draw-room.mjs で生成）
+    const bg = h("img", "room-bg");
+    bg.src = "/img/room.svg";
+    bg.alt = "";
+    bg.draggable = false;
+    room.append(bg);
+
     for (const a of AREAS) {
-      const el = h("div", `area area-${a.id}`);
-      Object.assign(el.style, {
-        left: `${a.rect.x}px`,
-        top: `${a.rect.y}px`,
-        width: `${a.rect.w}px`,
-        height: `${a.rect.h}px`,
-      });
-      el.append(h("span", "area-label", `${a.emoji} ${a.name}`));
-      room.append(el);
+      const label = h("span", "area-label", `${a.emoji} ${a.name}`);
+      Object.assign(label.style, { left: `${a.rect.x + 16}px`, top: `${a.rect.y + 14}px` });
+      room.append(label);
     }
 
-    const furn = (cls, x, y, w, hgt, html) => {
-      const el = h("div", `furn ${cls}`);
-      Object.assign(el.style, { left: `${x}px`, top: `${y}px` });
-      if (w) el.style.width = `${w}px`;
-      if (hgt) el.style.height = `${hgt}px`;
-      if (html) el.append(...html);
-      room.append(el);
-      return el;
-    };
-
-    // 自習エリア：長机2つと本棚
-    furn("table", 90, 92, 320, 36);
-    furn("table", 90, 222, 320, 36);
-    furn("shelf", 300, 26, 160, 14);
-    furn("plant", 450, 290);
-    // 談話室：ソファ2つとローテーブル
-    furn("sofa", 580, 62, 340, 36);
-    furn("sofa", 580, 197, 340, 36);
-    furn("table", 640, 126, 220, 34);
-    furn("deco", 750, 143).textContent = "☕";
-    furn("plant", 950, 245);
-    // ポモドーロ：丸テーブル
-    furn("table round", 128, 478, 84, 84);
-    furn("deco", 170, 520).textContent = "🍅";
-    // ビデオ：スクリーン
-    furn("screen", 380, 410, 240, 62, [h("span", "", "▶ VIDEO")]);
-    // ライブ授業：スクリーン
-    const live = h("span", "live", "LIVE");
-    furn("screen", 710, 350, 240, 66, [live]);
-    furn("plant", 45, 350);
-
-    const ent = h("div", "entrance", "入口");
-    Object.assign(ent.style, { left: `${ENTRANCE.x}px`, top: `${ENTRANCE.y}px` });
-    room.append(ent);
-
+    // 椅子は絵の上に重ねた、押せる透明のボタン
     for (const s of SEATS) {
       const el = h("button", `seat seat-${s.area}`);
       el.type = "button";

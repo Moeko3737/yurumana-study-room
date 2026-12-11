@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>ゆるまな自習室</title>
   <meta name="description" content="知っている人の気配を感じながら、それぞれ好きなことができるオンライン自習室">
-  <meta name="theme-color" content="#f4ead9">
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#f7f2ea">
+  <link rel="icon" href="/img/sprout.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/style.css">
   <script type="module" src="/js/app.js"></script>
 </head>
@@ -17,8 +17,9 @@
   <!-- ログイン・登録 -->
   <main id="auth" class="auth" hidden>
     <div class="auth-card">
-      <h1 class="logo">ゆるまな<span>自習室</span></h1>
-      <p class="lead">知っている人の気配を感じながら、<br>それぞれ好きなことができる自習室。</p>
+      <img class="auth-mochi" src="/img/mochi.svg" alt="" width="96" height="72">
+      <h1 class="logo"><small>学習交流サークル</small>ゆるまな<img src="/img/sprout.svg" alt="" width="32" height="24"><span>自習室</span></h1>
+      <p class="lead">一緒に、ちょっとずつ、進んでいこう。<br><span>知っている人の気配を感じながら、それぞれ好きなことをする部屋です。</span></p>
 
       <button id="demo-btn" class="btn btn-ghost btn-wide" type="button">
         👀 見学する（審査員の方はこちら）
@@ -57,7 +58,7 @@
   <!-- 自習室 -->
   <div id="app" class="app" hidden>
     <header class="topbar">
-      <div class="brand">ゆるまな<span>自習室</span><em id="demo-badge" class="badge" hidden>デモ</em></div>
+      <div class="brand">ゆるまな<img src="/img/sprout.svg" alt="" width="22" height="17"><span>自習室</span><em id="demo-badge" class="badge" hidden>デモ</em></div>
       <div class="top-actions">
         <button id="help-btn" class="icon-btn" type="button" title="使い方" aria-label="使い方">？</button>
         <button id="chat-toggle" class="icon-btn chat-toggle" type="button" aria-label="チャット">💬<span class="unread" hidden></span></button>

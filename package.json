@@ -7,7 +7,8 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "draw": "node scripts/draw-room.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"
