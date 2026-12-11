@@ -2,7 +2,7 @@
 // WebSocket の「休止（Hibernation）」に対応するため、各参加者の状態は接続ごとの attachment に持たせ、
 // 部屋が眠って起きたあとでも ctx.getWebSockets() から全員を復元できるようにしている。
 
-import { applyAction, newMember, publicMember, DEMO_NPCS } from "./room-logic.js";
+import { applyAction, newMember, publicMember, restoreMember, DEMO_NPCS } from "./room-logic.js";
 import { CHANNELS } from "../public/js/layout.js";
 import { isValidOcc, tokyoDate } from "../public/js/live.js";
 import { LIVE_CLASSES } from "./live-schedule.js";
@@ -97,7 +97,8 @@ export class RoomCore {
 
     this.ctx.acceptWebSocket(ws, [profile.id]);
     const member = newMember(profile, this.sockets().length);
-    ws.serializeAttachment({ member, kind, connId: crypto.randomUUID() });
+    // fresh: 入ったばかり。最初のメッセージでだけ「元の場所に戻す」を受け付ける
+    ws.serializeAttachment({ member, kind, connId: crypto.randomUUID(), fresh: true });
 
     this.send(ws, {
       t: "welcome",
@@ -154,6 +155,24 @@ export class RoomCore {
       return this.send(ws, { t: "error", message: "メッセージを読み取れませんでした" });
     }
     if (msg && msg.t === "attend") return this.attend(ws, att.member, msg);
+
+    if (msg && msg.t === "restore") {
+      if (!att.fresh) return;
+      const occupied = new Set(
+        this.members(att.kind)
+          .filter((m) => m.id !== att.member.id && m.seat)
+          .map((m) => m.seat)
+      );
+      const member = restoreMember(att.member, msg, occupied);
+      ws.serializeAttachment({ ...att, member, fresh: false });
+      // 歩いて移動したのではないので、ほかの人の画面でもすっと置き直す
+      this.broadcast({ t: "update", member: publicMember(member), instant: true });
+      return;
+    }
+    if (att.fresh) {
+      att.fresh = false;
+      ws.serializeAttachment(att);
+    }
 
     const occupied = new Set(
       this.members(att.kind)

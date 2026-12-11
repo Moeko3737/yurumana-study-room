@@ -9,7 +9,7 @@ import {
   areaAt,
   clampPos,
 } from "../public/js/layout.js";
-import { crossesWall } from "../public/js/walls.js";
+import { crossesWall, isFree } from "../public/js/walls.js";
 
 const SIT_REACH = 60; // 椅子からこれ以上離れていると座れない
 
@@ -131,6 +131,23 @@ export function applyAction(member, msg, occupied = new Set()) {
     default:
       return { error: "知らない操作です" };
   }
+}
+
+// つなぎ直したとき、切れる前の場所・席・今日やることに戻す。
+// 戻せないとき（席がほかの人に取られた、壁の中など）は、今日やることだけ戻して入口に立つ。
+export function restoreMember(member, msg, occupied = new Set()) {
+  const goal = msg.goal === undefined ? member.goal : cleanLine(msg.goal, LIMITS.goal);
+  const seat = msg.seat ? SEAT_BY_ID.get(msg.seat) : null;
+  if (msg.seat) {
+    if (!seat || occupied.has(seat.id)) return { ...member, goal };
+    return { ...member, x: seat.x, y: seat.y, area: seat.area, seat: seat.id, goal, mic: false };
+  }
+  const x = Number(msg.x);
+  const y = Number(msg.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return { ...member, goal };
+  const pos = clampPos(x, y);
+  if (!isFree(pos)) return { ...member, goal };
+  return { ...member, ...pos, area: areaAt(pos.x, pos.y), seat: null, goal, mic: false };
 }
 
 // 画面に送る公開用の形（余計な情報を混ぜない）

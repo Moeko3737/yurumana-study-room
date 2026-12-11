@@ -262,6 +262,9 @@ export class RoomView {
   receive(data) {
     switch (data.t) {
       case "welcome": {
+        // つなぎ直しのときは、切れる前の自分の状態を覚えておいて、あとで戻してもらう
+        const restore = this.lastSelf;
+        this.restoring = Boolean(restore); // 入口の位置で「最後の状態」を上書きしない
         this.members.clear();
         for (const el of this.avatars.values()) el.remove();
         this.avatars.clear();
@@ -272,6 +275,11 @@ export class RoomView {
         this.renderPeople();
         this.renderSeats();
         this.onMyAreaChange();
+        this.restoring = false;
+        if (restore) {
+          this.walkToken++;
+          this.send({ t: "restore", ...restore });
+        }
         const me = this.members.get(this.me.id);
         if (me) requestAnimationFrame(() => this.follow(me));
         this.resolveReady();
@@ -279,12 +287,11 @@ export class RoomView {
       }
       case "join":
       case "update":
-        if (data.force) {
+        if (data.force || (data.instant && data.member.id === this.me.id)) {
           this.walkToken++; // 歩いている途中なら止める
           this.lastLocalMove = 0;
-    this.walkToken = 0;
         }
-        this.upsert(data.member);
+        this.upsert(data.member, Boolean(data.instant));
         this.renderPeople();
         this.renderSeats();
         if (data.member.id === this.me.id) this.onMyAreaChange();
@@ -331,6 +338,7 @@ export class RoomView {
       m = { ...m, x: prev.x, y: prev.y };
     }
     this.members.set(m.id, m);
+    if (isMe && !this.restoring) this.lastSelf = { x: m.x, y: m.y, seat: m.seat, goal: m.goal };
 
     let el = this.avatars.get(m.id);
     if (!el) {

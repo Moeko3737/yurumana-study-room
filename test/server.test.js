@@ -313,3 +313,37 @@ test("自習エリア：入口のすぐ内側に椅子がない", () => {
   const inside = { x: study.rect.x + 24, y: study.door.at };
   for (const seat of SEATS) assert.ok(Math.hypot(seat.x - inside.x, seat.y - inside.y) > 60, seat.id);
 });
+
+test("つなぎ直し：元の席と今日やることに戻る。席が取られていたら入口のまま", () => {
+  const ctx = fakeRoomCtx();
+  const room = new RoomCore(ctx);
+  const a1 = new FakeSocket();
+  room.accept(a1, alice, "main");
+  for (const [x, y] of [[600, 185], [300, 185], [300, 100]]) room.message(a1, JSON.stringify({ t: "move", x, y }));
+  room.message(a1, JSON.stringify({ t: "sit", seat: "booth-3", goal: "メディア論 第6回" }));
+  assert.equal(a1.last("update").member.seat, "booth-3");
+
+  // 更新などで切れて、つなぎ直す
+  room.close(a1);
+  a1.closed = { code: 1012 };
+  const a2 = new FakeSocket();
+  room.accept(a2, alice, "main");
+  room.message(a2, JSON.stringify({ t: "restore", seat: "booth-3", goal: "メディア論 第6回" }));
+  const back = a2.last("update");
+  assert.equal(back.instant, true);
+  assert.equal(back.member.seat, "booth-3");
+  assert.equal(back.member.goal, "メディア論 第6回");
+
+  // 入ってすぐでないと「戻す」は使えない（ワープ防止）
+  room.message(a2, JSON.stringify({ t: "restore", seat: "pomo-0" }));
+  assert.equal(room.members("main")[0].seat, "booth-3");
+
+  // 席がほかの人に取られていたら、今日やることだけ戻る
+  const b = new FakeSocket();
+  room.accept(b, bob, "main");
+  room.message(b, JSON.stringify({ t: "restore", seat: "booth-3", goal: "課題" }));
+  const bob2 = room.members("main").find((m) => m.id === "u-bob");
+  assert.equal(bob2.seat, null);
+  assert.equal(bob2.goal, "課題");
+  assert.equal(bob2.area, "hall");
+});
