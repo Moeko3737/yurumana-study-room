@@ -62,6 +62,7 @@
       <div class="top-actions">
         <button id="help-btn" class="icon-btn" type="button" title="使い方" aria-label="使い方">？</button>
         <button id="chat-toggle" class="icon-btn chat-toggle" type="button" aria-label="チャット">💬<span class="unread" hidden></span></button>
+        <button id="logout-btn" class="logout-btn" type="button"><span aria-hidden="true">🚪</span><span class="lbl">ログアウト</span></button>
         <button id="me-btn" class="me-btn" type="button" aria-label="プロフィール"><img alt=""></button>
       </div>
     </header>
@@ -131,6 +132,18 @@
       <p class="hint">「見る」を押すと、同じ授業を見る人がわかります。始まる10分前にお知らせします。</p>
       <ol class="schedule-list"></ol>
       <div class="dialog-actions"><button class="btn btn-ghost" value="close" type="submit">閉じる</button></div>
+    </form>
+  </dialog>
+
+  <!-- ログアウトの確認 -->
+  <dialog id="logout-dialog" class="dialog">
+    <form method="dialog" class="form">
+      <h2 class="dialog-title"></h2>
+      <p class="hint"></p>
+      <div class="dialog-actions">
+        <button class="btn btn-ghost" value="cancel" type="submit">やめる</button>
+        <button class="btn btn-primary" value="ok" type="submit"></button>
+      </div>
     </form>
   </dialog>
 

@@ -1,54 +1,104 @@
 // 初めて入る人向けの短い操作案内。画面の一部を光らせながら順番に説明する。
 
 const $ = (sel, root = document) => root.querySelector(sel);
-const touch = () => window.matchMedia("(pointer: coarse)").matches;
 const phone = () => window.matchMedia("(max-width: 760px)").matches;
 
+const WELCOME = {
+  title: "ようこそ、ゆるまな自習室へ🌱",
+  body: "知っている人の気配を感じながら、それぞれ好きなことをする部屋です。使い方を30秒だけ案内しますね。",
+};
+
+// PC：クリックと矢印キーで操作。参加者一覧やチャットは画面に出しっぱなし
+const PC_STEPS = [
+  WELCOME,
+  {
+    target: "#stage",
+    title: "移動する",
+    body: "行きたい場所をクリックするか、矢印キーで歩けます。壁は通れないので、各エリアには入口から入ってね。",
+  },
+  {
+    target: ".seat:not(.is-taken)",
+    pad: 10,
+    title: "ブースや席に座る",
+    body: "椅子まで歩くと、そのまま座れます（椅子をクリックしてもOK）。メインは🎧オンデマンド授業エリアの個別ブース。座っているあいだは矢印キーでは動かず、画面下の「席を立つ」で立ちます。",
+  },
+  {
+    target: "#me-avatar .avatar-body",
+    pad: 14,
+    title: "今日やること",
+    body: "座ると「何を見ますか？」「何をしますか？」と聞かれます。書いた内容はアイコンのそばと参加者一覧に出ます。空欄でも大丈夫。",
+  },
+  {
+    target: ".people",
+    title: "参加者一覧",
+    body: "入室中の人が並びます。名前・いるエリア・目標が見渡せます。押すと、その人の場所が光ります。",
+  },
+  {
+    target: ".board-btn",
+    pad: 8,
+    title: "ライブ授業の時間割",
+    body: "📡ライブ授業エリアの時間割ボードを押すと、1週間の予定が見られます。「見る」で同じ授業を見る人がわかって、始まる10分前にはお知らせが出ます。",
+  },
+  {
+    target: ["#chat-toggle", ".chat"],
+    pad: 6,
+    title: "話したくなったら",
+    body: "☕談話室に入ると会話が聞こえます。マイクは自分でオンにしたときだけ使われます。文字なら右のチャットへ。静かに過ごしたいときは💬で閉じておけます。",
+  },
+];
+
+// スマホ：タップで操作。よく使うものは下のツールバーにまとめてある
+const PHONE_STEPS = [
+  WELCOME,
+  {
+    target: "#stage",
+    title: "タップで移動",
+    body: "行きたい場所をタップすると、あなたのアイコンが入口を通って歩いていきます。部屋は左右にスクロールして見渡せます。",
+  },
+  {
+    target: ".seat:not(.is-taken)",
+    pad: 10,
+    title: "椅子をタップして座る",
+    body: "椅子をタップすると、歩いていって座ります。メインは🎧オンデマンド授業エリアの個別ブース。座ると「何を見ますか？」と聞かれます（空欄でもOK）。立つときは「席を立つ」から。",
+  },
+  {
+    target: "#dock",
+    pad: 2,
+    title: "下のボタンで操作",
+    body: "よく使うものは画面下にまとまっています。📍じぶん で自分の場所に戻り、👥みんな で入室中の人の名前・エリア・目標が見られます。",
+  },
+  {
+    target: '#dock [data-dock="mic"]',
+    pad: 4,
+    title: "談話室で話す",
+    body: "☕談話室に入ると会話が聞こえます。話したいときだけ 🎙マイク を押してオンに。外に出ると自動でオフになります。",
+  },
+  {
+    target: ['#dock [data-dock="chat"]', '#dock [data-dock="schedule"]'],
+    pad: 4,
+    title: "チャットと時間割",
+    body: "💬チャットで文字でも話せます。📅時間割ではライブ授業の予定が見られて、「見る」を押すと同じ授業の人がわかります。始まる10分前にはお知らせが出ます。",
+  },
+];
+
 function steps() {
-  return [
-    {
-      title: "ようこそ、ゆるまな自習室へ",
-      body: "知っている人の気配を感じながら、それぞれ好きなことをする部屋です。使い方を30秒だけ案内しますね。",
-    },
-    {
-      target: "#stage",
-      title: "移動する",
-      body: touch()
-        ? "行きたい場所をタップすると、あなたのアイコンが入口を通って歩いていきます。"
-        : "行きたい場所をクリックするか、矢印キーで自由に移動できます。壁は通れないので、各エリアには入口から入ってね。",
-    },
-    {
-      target: ".seat:not(.is-taken)",
-      pad: 10,
-      title: "ブースや席に座る",
-      body: "椅子まで歩くと、そのまま座れます（椅子を押してもOK）。メインは🎧オンデマンド授業エリアの個別ブース。座ると「何を見ますか？」と聞かれます。空欄のままでも大丈夫。立つときは画面下の「席を立つ」から。",
-    },
-    {
-      target: "#me-avatar .avatar-body",
-      pad: 14,
-      title: "今日やること",
-      body: "書いた内容は、アイコンのそばと参加者一覧に出ます。座ったあとも画面下の「目標を変える」から書き直せます。",
-    },
-    {
-      target: phone() ? '#dock [data-dock="people"]' : ".people",
-      title: "参加者一覧",
-      body: phone()
-        ? "下の「👥みんな」で、入室中の人の名前・いるエリア・目標が見渡せます。押すとその人の場所が光ります。「📍じぶん」で自分の場所に戻れます。"
-        : "入室中の人が並びます。名前・いるエリア・目標が見渡せます。押すと、その人の場所が光ります。",
-    },
-    {
-      target: phone() ? '#dock [data-dock="schedule"]' : ".board-btn",
-      pad: phone() ? 4 : 8,
-      title: "ライブ授業の時間割",
-      body: "📡ライブ授業エリアの時間割ボードを押すと、1週間の予定が見られます。「見る」を押すと同じ授業を見る人がわかって、始まる10分前にはお知らせが出ます。",
-    },
-    {
-      target: phone() ? '#dock [data-dock="mic"]' : "#chat-toggle",
-      pad: 6,
-      title: "話したくなったら",
-      body: "☕談話室に入ると会話が聞こえます。マイクは自分でオンにしたときだけ使われます。文字なら💬チャットへ。静かに過ごしたいときは閉じたままでOKです。",
-    },
-  ];
+  return phone() ? PHONE_STEPS : PC_STEPS;
+}
+
+// 光らせる場所（複数のときは、まとめて囲む）
+function targetRect(target) {
+  const sels = Array.isArray(target) ? target : [target];
+  const rects = sels
+    .map((sel) => document.querySelector(sel))
+    .filter((el) => el && el.offsetParent !== null)
+    .map((el) => el.getBoundingClientRect())
+    .filter((r) => r.width && r.height);
+  if (!rects.length) return null;
+  const left = Math.min(...rects.map((r) => r.left));
+  const top = Math.min(...rects.map((r) => r.top));
+  const right = Math.max(...rects.map((r) => r.right));
+  const bottom = Math.max(...rects.map((r) => r.bottom));
+  return { left, top, width: right - left, height: bottom - top, el: document.querySelector(sels[0]) };
 }
 
 export class Tutorial {
@@ -89,11 +139,13 @@ export class Tutorial {
     $('[data-act="next"]', this.el).textContent = i === this.list.length - 1 ? "はじめる" : "つぎへ";
     $('[data-act="skip"]', this.el).hidden = i === this.list.length - 1;
 
-    const target = s.target && document.querySelector(s.target);
-    this.ring.classList.toggle("no-target", !target);
-    if (target) {
-      target.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-      const r = target.getBoundingClientRect();
+    let r = s.target && targetRect(s.target);
+    if (r) {
+      r.el?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      r = targetRect(s.target);
+    }
+    this.ring.classList.toggle("no-target", !r);
+    if (r) {
       const pad = s.pad ?? 4;
       Object.assign(this.ring.style, {
         left: `${r.left - pad}px`,

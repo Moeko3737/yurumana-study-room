@@ -131,6 +131,7 @@ function enterRoom(user) {
   $("#app").hidden = false;
   $("#demo-badge").hidden = !user.isDemo;
   $("#me-btn img").src = user.icon;
+  $("#logout-btn .lbl").textContent = user.isDemo ? "見学を終える" : "ログアウト";
 
   if (state.room) state.room.destroy();
   state.room = new RoomView({
@@ -244,6 +245,29 @@ function initProfile() {
   });
 }
 
+// ---------- ログアウト（見学のときは「見学を終える」） ----------
+
+function initLogout() {
+  const dialog = $("#logout-dialog");
+  $("#logout-btn").addEventListener("click", () => {
+    const demo = state.me?.isDemo;
+    $(".dialog-title", dialog).textContent = demo ? "見学を終えますか？" : "ログアウトしますか？";
+    $(".hint", dialog).textContent = demo
+      ? "見学用の名前とアイコンは消えます。また見学するときは、最初の画面から入り直せます。"
+      : "次に入るときは、ログインIDとパスワードが必要です。";
+    $('button[value="ok"]', dialog).textContent = demo ? "見学を終える" : "ログアウトする";
+    dialog.returnValue = "";
+    dialog.showModal();
+  });
+  dialog.addEventListener("close", async () => {
+    if (dialog.returnValue !== "ok") return;
+    if (state.me?.isDemo) await api("/api/me", { method: "DELETE" }).catch(() => {});
+    else await api("/api/logout", { method: "POST" }).catch(() => {});
+    location.reload();
+  });
+}
+
 initAuth();
 initProfile();
+initLogout();
 boot();
