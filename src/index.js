@@ -90,6 +90,10 @@ export class Room extends DurableObject {
   isInArea(userId, area) {
     return this.core.isInArea(userId, area);
   }
+
+  stats(userId) {
+    return this.core.stats(userId);
+  }
 }
 
 export default {

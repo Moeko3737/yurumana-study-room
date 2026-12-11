@@ -6,6 +6,9 @@ import { applyAction, newMember, publicMember, restoreMember, DEMO_NPCS } from "
 import { CHANNELS } from "../public/js/layout.js";
 import { isValidOcc, tokyoDate } from "../public/js/live.js";
 import { LIVE_CLASSES } from "./live-schedule.js";
+import { splitByDay, summarize } from "./study-log.js";
+
+const STATS_DAYS = 400; // 記録は1年ちょっと残す
 
 const CHAT_KEEP_MS = 24 * 60 * 60 * 1000; // チャットは24時間で消える（保存期間は仮）
 const CHAT_KEEP_COUNT = 50; // 1チャンネルあたり最新50件まで
@@ -22,6 +25,24 @@ export class RoomCore {
       name TEXT NOT NULL,
       icon TEXT NOT NULL,
       PRIMARY KEY (occ, uid)
+    )`);
+    // がんばり記録（座っていた秒数。日本時間の日付×エリアごと）
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS study_log (
+      uid TEXT NOT NULL,
+      date TEXT NOT NULL,
+      area TEXT NOT NULL,
+      sec INTEGER NOT NULL,
+      PRIMARY KEY (uid, date, area)
+    )`);
+    // 応援（誰が、誰の、どの目標を応援したか）
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS cheer (
+      target TEXT NOT NULL,
+      goal TEXT NOT NULL,
+      uid TEXT NOT NULL,
+      name TEXT NOT NULL,
+      icon TEXT NOT NULL,
+      ts INTEGER NOT NULL,
+      PRIMARY KEY (target, goal, uid)
     )`);
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS chat (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -46,6 +67,89 @@ export class RoomCore {
     const list = this.sockets().map((ws) => ws.deserializeAttachment().member);
     if (kind === "demo") list.push(...DEMO_NPCS);
     return list;
+  }
+
+  // 画面に送る形。今の目標への応援もつける
+  pub(m) {
+    const out = publicMember(m);
+    out.cheers = m.goal
+      ? this.ctx.storage.sql
+          .exec("SELECT uid, name, icon FROM cheer WHERE target = ? AND goal = ? ORDER BY ts", m.id, m.goal)
+          .toArray()
+      : [];
+    return out;
+  }
+
+  // 座っていた時間を記録する。記録した秒数を返す
+  logSit(member, now = Date.now()) {
+    if (!member.seat || !member.sitAt || member.npc) return 0;
+    let total = 0;
+    for (const { date, sec } of splitByDay(member.sitAt, now)) {
+      this.ctx.storage.sql.exec(
+        `INSERT INTO study_log (uid, date, area, sec) VALUES (?, ?, ?, ?)
+         ON CONFLICT(uid, date, area) DO UPDATE SET sec = sec + excluded.sec`,
+        member.id,
+        date,
+        member.area,
+        sec
+      );
+      total += sec;
+    }
+    return total;
+  }
+
+  // 席が変わったときの記録まわり（立った・座った）
+  seatChange(ws, prev, next, now = Date.now()) {
+    if (prev.seat && prev.seat !== next.seat) {
+      const sec = this.logSit(prev, now);
+      if (sec >= 60) this.send(ws, { t: "stood", sec, area: prev.area });
+      next = { ...next, sitAt: null };
+    }
+    if (next.seat && next.seat !== prev.seat) next = { ...next, sitAt: now };
+    if (prev.goal !== next.goal) {
+      // 目標を書き換えたら、前の目標への応援はおしまい
+      this.ctx.storage.sql.exec("DELETE FROM cheer WHERE target = ? AND goal <> ?", next.id, next.goal);
+    }
+    return next;
+  }
+
+  stats(userId, now = Date.now()) {
+    const from = new Date(now - STATS_DAYS * 24 * 60 * 60 * 1000 + 9 * 3600 * 1000).toISOString().slice(0, 10);
+    const sql = this.ctx.storage.sql;
+    sql.exec("DELETE FROM study_log WHERE date < ?", from);
+    const rows = sql.exec("SELECT date, area, sec FROM study_log WHERE uid = ?", userId).toArray();
+    // 今座っているぶんも足す
+    let seated = null;
+    for (const ws of this.ctx.getWebSockets(userId)) {
+      const a = ws.deserializeAttachment();
+      if (a && !a.replaced && a.member.seat && a.member.sitAt) seated = a.member;
+    }
+    if (seated) for (const { date, sec } of splitByDay(seated.sitAt, now)) rows.push({ date, area: seated.area, sec });
+    return { ...summarize(rows, now), seated: Boolean(seated) };
+  }
+
+  cheer(ws, member, msg) {
+    if (typeof msg.to !== "string" || msg.to === member.id) return;
+    const target = this.members(ws.deserializeAttachment().kind).find((m) => m.id === msg.to);
+    if (!target || !target.goal) return this.send(ws, { t: "error", message: "目標を書いている人だけ応援できます" });
+    const sql = this.ctx.storage.sql;
+    const before = sql.exec("SELECT COUNT(*) AS n FROM cheer WHERE target = ? AND goal = ? AND uid = ?", target.id, target.goal, member.id).one().n;
+    if (before) return; // 1人1回まで
+    sql.exec(
+      "INSERT INTO cheer (target, goal, uid, name, icon, ts) VALUES (?, ?, ?, ?, ?, ?)",
+      target.id,
+      target.goal,
+      member.id,
+      member.name,
+      member.icon,
+      Date.now()
+    );
+    this.broadcast({ t: "update", member: this.pub(target) });
+    // 応援された本人に知らせる
+    for (const tws of this.ctx.getWebSockets(target.id)) {
+      const a = tws.deserializeAttachment();
+      if (a && !a.replaced) this.send(tws, { t: "cheered", from: { name: member.name, icon: member.icon }, goal: target.goal });
+    }
   }
 
   send(ws, data) {
@@ -104,11 +208,11 @@ export class RoomCore {
       t: "welcome",
       you: member.id,
       kind,
-      members: this.members(kind).map(publicMember),
+      members: this.members(kind).map((m) => this.pub(m)),
       chat: this.chatHistory(),
       attend: this.attendList(),
     });
-    this.broadcast({ t: "join", member: publicMember(member) }, ws);
+    this.broadcast({ t: "join", member: this.pub(member) }, ws);
   }
 
   // 昨日より前の「見る」は片づける
@@ -155,6 +259,7 @@ export class RoomCore {
       return this.send(ws, { t: "error", message: "メッセージを読み取れませんでした" });
     }
     if (msg && msg.t === "attend") return this.attend(ws, att.member, msg);
+    if (msg && msg.t === "cheer") return this.cheer(ws, att.member, msg);
 
     if (msg && msg.t === "restore") {
       if (!att.fresh) return;
@@ -163,10 +268,11 @@ export class RoomCore {
           .filter((m) => m.id !== att.member.id && m.seat)
           .map((m) => m.seat)
       );
-      const member = restoreMember(att.member, msg, occupied);
+      let member = restoreMember(att.member, msg, occupied);
+      if (member.seat) member = { ...member, sitAt: Date.now() };
       ws.serializeAttachment({ ...att, member, fresh: false });
       // 歩いて移動したのではないので、ほかの人の画面でもすっと置き直す
-      this.broadcast({ t: "update", member: publicMember(member), instant: true });
+      this.broadcast({ t: "update", member: this.pub(member), instant: true });
       return;
     }
     if (att.fresh) {
@@ -182,11 +288,12 @@ export class RoomCore {
     const result = applyAction(att.member, msg, occupied);
 
     if (result.error) return this.send(ws, { t: "error", message: result.error });
-    if (result.reject) return this.send(ws, { t: "update", member: publicMember(att.member), force: true });
+    if (result.reject) return this.send(ws, { t: "update", member: this.pub(att.member), force: true });
 
     if (result.member) {
-      ws.serializeAttachment({ ...att, member: result.member });
-      this.broadcast({ t: "update", member: publicMember(result.member) });
+      const next = this.seatChange(ws, att.member, result.member);
+      ws.serializeAttachment({ ...att, member: next });
+      this.broadcast({ t: "update", member: this.pub(next) });
     }
 
     if (result.chat) {
@@ -215,6 +322,7 @@ export class RoomCore {
     const att = ws.deserializeAttachment();
     if (!att || att.replaced) return;
     ws.serializeAttachment({ ...att, replaced: true });
+    this.logSit(att.member); // 座ったまま閉じたぶんも記録
     // 同じ人がまだ別の接続で部屋にいるなら「退室」は知らせない
     const stillHere = this.sockets().some((s) => s.deserializeAttachment().member.id === att.member.id);
     if (!stillHere) this.broadcast({ t: "leave", id: att.member.id });
@@ -227,7 +335,7 @@ export class RoomCore {
       if (!att || att.replaced) continue;
       const member = { ...att.member, name, icon };
       ws.serializeAttachment({ ...att, member });
-      this.broadcast({ t: "update", member: publicMember(member) });
+      this.broadcast({ t: "update", member: this.pub(member) });
     }
   }
 
@@ -244,6 +352,8 @@ export class RoomCore {
     // その人のチャットも消す
     this.ctx.storage.sql.exec("DELETE FROM chat WHERE uid = ?", userId);
     this.ctx.storage.sql.exec("DELETE FROM attend WHERE uid = ?", userId);
+    this.ctx.storage.sql.exec("DELETE FROM study_log WHERE uid = ?", userId);
+    this.ctx.storage.sql.exec("DELETE FROM cheer WHERE uid = ? OR target = ?", userId, userId);
     this.broadcast({ t: "purge", uid: userId });
   }
 

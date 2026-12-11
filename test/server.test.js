@@ -347,3 +347,100 @@ test("つなぎ直し：元の席と今日やることに戻る。席が取ら�
   assert.equal(bob2.goal, "課題");
   assert.equal(bob2.area, "hall");
 });
+
+import { splitByDay, summarize } from "../src/study-log.js";
+
+test("がんばり記録：日本時間の0時で日付を分ける", () => {
+  // 日本時間 23:50 〜 翌 0:20（UTC 14:50 〜 15:20）
+  const parts = splitByDay(Date.parse("2026-12-14T14:50:00Z"), Date.parse("2026-12-14T15:20:00Z"));
+  assert.deepEqual(parts, [
+    { date: "2026-12-14", sec: 600 },
+    { date: "2026-12-15", sec: 1200 },
+  ]);
+});
+
+test("がんばり記録：今日の内訳・連続日数・14日分", () => {
+  const now = Date.parse("2026-12-16T03:00:00Z"); // 日本時間 12/16 12:00
+  const rows = [
+    { date: "2026-12-14", area: "ondemand", sec: 3600 },
+    { date: "2026-12-15", area: "study", sec: 1800 },
+    { date: "2026-12-16", area: "ondemand", sec: 2700 },
+    { date: "2026-12-16", area: "lounge", sec: 600 },
+    { date: "2026-12-10", area: "study", sec: 900 }, // 間があいている
+  ];
+  const s = summarize(rows, now);
+  assert.equal(s.today, "2026-12-16");
+  assert.equal(s.todayTotal, 3300);
+  assert.deepEqual(s.todayAreas, { ondemand: 2700, lounge: 600 });
+  assert.equal(s.streak, 3);
+  assert.equal(s.recent.length, 14);
+  assert.equal(s.recent.at(-1).date, "2026-12-16");
+  // 今日まだ座っていなくても、昨日まで続いていれば連続は切れない
+  assert.equal(summarize(rows.slice(0, 2), now).streak, 2);
+});
+
+test("部屋：座って立つと記録され、「〇分がんばった」が本人に届く", () => {
+  const ctx = fakeRoomCtx();
+  const room = new RoomCore(ctx);
+  const a = new FakeSocket();
+  room.accept(a, alice, "main");
+  for (const [x, y] of [[600, 185], [300, 185], [300, 100]]) room.message(a, JSON.stringify({ t: "move", x, y }));
+  room.message(a, JSON.stringify({ t: "sit", seat: "booth-3", goal: "メディア論" }));
+  // 25分前に座ったことにする
+  a.attachment.member.sitAt = Date.now() - 25 * 60 * 1000;
+  assert.equal(room.stats("u-alice").todayTotal >= 1499, true); // 座っている最中のぶんも見える
+  room.message(a, JSON.stringify({ t: "stand" }));
+  const stood = a.last("stood");
+  assert.ok(stood.sec >= 1499 && stood.sec <= 1501);
+  assert.equal(stood.area, "ondemand");
+  const s = room.stats("u-alice");
+  assert.equal(s.seated, false);
+  assert.ok(Math.abs(s.todayAreas.ondemand - 1500) <= 1);
+  assert.equal(s.streak, 1);
+  // 立っている時間は数えない
+  assert.ok(Math.abs(room.stats("u-alice").todayTotal - 1500) <= 1);
+});
+
+test("部屋：座ったまま閉じても記録される", () => {
+  const ctx = fakeRoomCtx();
+  const room = new RoomCore(ctx);
+  const a = new FakeSocket();
+  room.accept(a, alice, "main");
+  for (const [x, y] of [[600, 185], [300, 185], [300, 100]]) room.message(a, JSON.stringify({ t: "move", x, y }));
+  room.message(a, JSON.stringify({ t: "sit", seat: "booth-3" }));
+  a.attachment.member.sitAt = Date.now() - 10 * 60 * 1000;
+  room.close(a);
+  a.closed = { code: 1000 };
+  assert.ok(Math.abs(room.stats("u-alice").todayTotal - 600) <= 1);
+});
+
+test("応援：目標に1人1回。本人に届き、目標を変えるとリセット", () => {
+  const ctx = fakeRoomCtx();
+  const room = new RoomCore(ctx);
+  const a = new FakeSocket();
+  const b = new FakeSocket();
+  room.accept(a, alice, "main");
+  room.accept(b, bob, "main");
+  room.message(b, JSON.stringify({ t: "cheer", to: "u-alice" }));
+  assert.equal(b.last().t, "error"); // 目標がないと応援できない
+  room.message(a, JSON.stringify({ t: "goal", goal: "レポート2000字" }));
+  room.message(b, JSON.stringify({ t: "cheer", to: "u-alice" }));
+  room.message(b, JSON.stringify({ t: "cheer", to: "u-alice" })); // 2回目は数えない
+  assert.equal(a.last("cheered").from.name, "ぼぶ");
+  const upd = a.last("update").member;
+  assert.equal(upd.id, "u-alice");
+  assert.deepEqual(upd.cheers.map((c) => c.uid), ["u-bob"]);
+  room.message(a, JSON.stringify({ t: "cheer", to: "u-alice" })); // 自分には押せない
+  assert.equal(room.pub(room.members("main").find((m) => m.id === "u-alice")).cheers.length, 1);
+  room.message(a, JSON.stringify({ t: "goal", goal: "レポート3000字" }));
+  assert.equal(a.last("update").member.cheers.length, 0);
+});
+
+test("応援：デモ部屋の架空の人にも押せる", () => {
+  const ctx = fakeRoomCtx();
+  const room = new RoomCore(ctx);
+  const a = new FakeSocket();
+  room.accept(a, alice, "demo");
+  room.message(a, JSON.stringify({ t: "cheer", to: "npc-1" }));
+  assert.equal(a.last("update").member.cheers[0].uid, "u-alice");
+});

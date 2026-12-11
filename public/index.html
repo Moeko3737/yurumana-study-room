@@ -61,6 +61,7 @@
       <div class="brand">ゆるまな<img src="/img/sprout.svg" alt="" width="22" height="17"><span>自習室</span><em id="demo-badge" class="badge" hidden>デモ</em></div>
       <div class="top-actions">
         <button id="help-btn" class="icon-btn" type="button" title="使い方" aria-label="使い方">？</button>
+        <button id="stats-btn" class="icon-btn stats-btn" type="button" title="きろく" aria-label="がんばりのきろく">📊</button>
         <button id="chat-toggle" class="icon-btn chat-toggle" type="button" aria-label="チャット">💬<span class="unread" hidden></span></button>
         <button id="logout-btn" class="logout-btn" type="button"><span aria-hidden="true">🚪</span><span class="lbl">ログアウト</span></button>
         <button id="me-btn" class="me-btn" type="button" aria-label="プロフィール"><img alt=""></button>
@@ -105,6 +106,7 @@
       <button type="button" data-dock="mic"><span aria-hidden="true">🎙</span><em>マイク</em></button>
       <button type="button" data-dock="chat"><span aria-hidden="true">💬</span>チャット<i class="unread" hidden></i></button>
       <button type="button" data-dock="schedule"><span aria-hidden="true">📅</span>時間割</button>
+      <button type="button" data-dock="stats"><span aria-hidden="true">📊</span>きろく</button>
     </nav>
 
     <footer class="people">
@@ -148,10 +150,49 @@
     </form>
   </dialog>
 
+  <!-- がんばりのきろく -->
+  <dialog id="stats-dialog" class="dialog stats">
+    <form method="dialog" class="form">
+      <h2 class="dialog-title">📊 がんばりのきろく</h2>
+      <div class="stats-body"><p class="hint">読み込み中…</p></div>
+      <p class="hint">椅子に座っていた時間を数えています。この記録は自分にだけ見えます。</p>
+      <div class="dialog-actions">
+        <button class="btn btn-ghost" value="close" type="submit">閉じる</button>
+        <button class="btn btn-primary share-btn" type="button">💬 Slackでシェア</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ほかの人のカード（アイコンを押したとき） -->
+  <dialog id="member-dialog" class="dialog member-card">
+    <form method="dialog" class="form">
+      <div class="member-head"><img alt=""><div><h2 class="dialog-title"></h2><p class="hint member-where"></p></div></div>
+      <p class="member-goal"></p>
+      <div class="member-cheers"></div>
+      <div class="dialog-actions">
+        <button class="btn btn-ghost" value="close" type="submit">閉じる</button>
+        <button class="btn btn-primary cheer-btn" type="button">📣 応援する</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 長いあいだ操作がないとき -->
+  <dialog id="still-dialog" class="dialog">
+    <form method="dialog" class="form">
+      <h2 class="dialog-title">☕ まだがんばってる？</h2>
+      <p class="hint">しばらく操作がなかったので確認です。15分たっても返事がないと、自動で席を立ちます（記録はそこまでになります）。</p>
+      <div class="dialog-actions">
+        <button class="btn btn-ghost" value="stand" type="submit">席を立つ</button>
+        <button class="btn btn-primary" value="stay" type="submit">続ける！</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- ログアウトの確認 -->
   <dialog id="logout-dialog" class="dialog">
     <form method="dialog" class="form">
       <h2 class="dialog-title"></h2>
+      <div class="day-summary"></div>
       <p class="hint"></p>
       <div class="dialog-actions">
         <button class="btn btn-ghost" value="cancel" type="submit">やめる</button>

@@ -582,3 +582,54 @@ img { display: block; }
   .seat-goal { display: none; } /* とても狭い画面では、目標はアイコンのそばと一覧で見られるので省く */
   .seat-bar { justify-content: flex-end; }
 }
+
+/* ---------- 応援 ---------- */
+.cheer-count { font-weight: 800; color: var(--accent-dark); white-space: nowrap; }
+.person { position: relative; cursor: pointer; }
+.cheer {
+  border: 1.5px solid #c6d8b5; background: var(--accent-soft); color: var(--accent-dark);
+  border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap;
+}
+.cheer:hover { background: #d6e6c6; }
+.cheer.is-done { background: #fff; color: var(--sub); border-color: var(--line); cursor: default; }
+.cheer-small { position: absolute; right: 8px; top: 6px; padding: 2px 8px; font-size: 11px; }
+.person:has(.cheer-small) .p-name { padding-right: 70px; }
+.member-head { display: flex; align-items: center; gap: 12px; }
+.member-head img { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.1); }
+.member-head .dialog-title { margin: 0; }
+.member-goal { margin: 0; font-weight: 700; background: #fff; border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.member-cheers { display: flex; align-items: center; gap: 2px; font-size: 12px; color: var(--sub); flex-wrap: wrap; }
+.member-cheers span { margin-right: 8px; }
+.member-cheers img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; border: 2px solid #fff; margin-right: -6px; }
+
+/* ---------- きろく ---------- */
+.stats { width: min(480px, calc(100% - 28px)); }
+.today { background: #fff; border: 1.5px solid var(--line); border-radius: 16px; padding: 14px 16px; display: grid; gap: 8px; }
+.today-label { font-size: 12px; font-weight: 800; color: var(--sub); }
+.today-total { font-size: 28px; font-weight: 900; color: var(--accent-dark); line-height: 1.2; }
+.area-bar { display: flex; height: 12px; border-radius: 999px; overflow: hidden; background: #f0e8dc; }
+.area-bar span { min-width: 4px; }
+.area-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; }
+.area-legend li { display: flex; align-items: center; gap: 4px; }
+.area-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.area-legend b { margin-left: 2px; }
+.stat-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.stat-chip { background: #fff; border: 1.5px solid var(--line); border-radius: 12px; padding: 8px 10px; display: grid; gap: 2px; }
+.stat-chip span { font-size: 11px; color: var(--sub); font-weight: 700; }
+.stat-chip b { font-size: 15px; }
+.chart-label { font-size: 12px; font-weight: 800; color: var(--sub); }
+.week-chart { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; align-items: end; height: 110px; background: #fff; border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 8px 6px; }
+.week-chart .day { display: grid; grid-template-rows: 1fr auto; height: 100%; gap: 3px; }
+.week-chart .stack { display: flex; flex-direction: column-reverse; background: #f6f0e6; border-radius: 4px; overflow: hidden; }
+.week-chart small { font-size: 10px; text-align: center; color: var(--sub); }
+.week-chart .is-today small { color: var(--accent-dark); font-weight: 900; }
+.week-chart .is-today .stack { outline: 2px solid #c6d8b5; }
+.day-summary { display: grid; gap: 8px; justify-items: start; }
+.day-summary .today { justify-self: stretch; }
+.stats-btn { font-size: 17px; }
+@media (max-width: 760px) {
+  .top-actions .stats-btn { display: none; } /* スマホは下のツールバーから */
+  .dock { grid-template-columns: repeat(6, 1fr); }
+  .dock button { font-size: 10px; }
+  .dock button span { font-size: 20px; }
+}

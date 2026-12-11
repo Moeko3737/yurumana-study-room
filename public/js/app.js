@@ -4,6 +4,7 @@ import { fileToIcon } from "./image.js";
 import { RoomView } from "./room.js";
 import { Tutorial } from "./tutorial.js";
 import { api, toast } from "./util.js";
+import { loadStats, todayBlock, share } from "./stats.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -251,7 +252,20 @@ function initLogout() {
   const dialog = $("#logout-dialog");
   $("#logout-btn").addEventListener("click", () => {
     const demo = state.me?.isDemo;
-    $(".dialog-title", dialog).textContent = demo ? "見学を終えますか？" : "ログアウトしますか？";
+    $(".dialog-title", dialog).textContent = demo ? "見学を終えますか？" : "今日もおつかれさま🌱 ログアウトしますか？";
+    // 今日のがんばりを見せて、シェアもできるように
+    const summary = $(".day-summary", dialog);
+    summary.replaceChildren();
+    loadStats()
+      .then((stats) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn btn-small btn-ghost";
+        btn.textContent = "💬 Slackでシェア";
+        btn.onclick = () => share(stats);
+        summary.replaceChildren(todayBlock(stats), btn);
+      })
+      .catch(() => {});
     $(".hint", dialog).textContent = demo
       ? "見学用の名前とアイコンは消えます。また見学するときは、最初の画面から入り直せます。"
       : "次に入るときは、ログインIDとパスワードが必要です。";

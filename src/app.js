@@ -160,6 +160,12 @@ export async function handle(request, env) {
     return json({ ok: true }, 200, { "set-cookie": clearCookie(url) });
   }
 
+  // 自分のがんばり記録（本人だけが見られる）
+  if (path === "/api/stats" && method === "GET") {
+    const stats = await room(env, user.isDemo ? "demo" : "main").stats(user.id);
+    return json(stats);
+  }
+
   // ライブ授業の時間割（ログインした人だけが見られる）
   if (path === "/api/schedule" && method === "GET") {
     return json({ classes: LIVE_CLASSES.map((c) => ({ ...c, id: classId(c) })) });

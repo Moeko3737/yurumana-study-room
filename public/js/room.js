@@ -6,6 +6,10 @@ import { api, toast } from "./util.js";
 import { occurrences, tokyoDate, hhmm, dayLabel } from "./live.js";
 import { findPath, isFree, crossesWall } from "./walls.js";
 import { soundSetting, setSoundSetting, unlockAudio, chime } from "./notify.js";
+import { loadStats, renderStats, share, fmt } from "./stats.js";
+
+const IDLE_ASK_MS = 2 * 60 * 60 * 1000; // 座ったまま2時間なにも触らなかったら「まだいる？」
+const IDLE_WAIT_MS = 15 * 60 * 1000; // 返事がなければ15分後に席を立つ
 
 const SIT_SNAP = 24; // 椅子にこれだけ近づいて止まったら座る
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -80,6 +84,8 @@ export class RoomView {
     this.fit();
     this.connect();
     this.initLive();
+    this.initStats();
+    this.initIdle();
   }
 
   // ---------- 後片づけ ----------
@@ -93,6 +99,8 @@ export class RoomView {
     this.cleanups.forEach((f) => f());
     clearInterval(this.pingTimer);
     clearInterval(this.liveTimer);
+    clearInterval(this.idleTimer);
+    clearTimeout(this.idleStandTimer);
     clearTimeout(this.retryTimer);
     cancelAnimationFrame(this.raf);
     this.voice.leave();
@@ -292,6 +300,7 @@ export class RoomView {
           this.lastLocalMove = 0;
         }
         this.upsert(data.member, Boolean(data.instant));
+        if ($("#member-dialog").open && this.memberOpen === data.member.id) this.fillMember(data.member);
         this.renderPeople();
         this.renderSeats();
         if (data.member.id === this.me.id) this.onMyAreaChange();
@@ -310,6 +319,13 @@ export class RoomView {
         for (const ch of Object.keys(this.chats)) this.chats[ch] = this.chats[ch].filter((m) => m.uid !== data.uid);
         for (const occ of Object.keys(this.attend)) this.attend[occ] = this.attend[occ].filter((w) => w.uid !== data.uid);
         this.renderChat();
+        break;
+      case "stood":
+        toast(`🌱 この席で ${fmt(data.sec)} がんばりました`);
+        break;
+      case "cheered":
+        toast(`📣 ${data.from.name}さんが「${data.goal}」を応援してくれました！`, 6000);
+        if (soundSetting() === "on") chime();
         break;
       case "attend": {
         const list = (this.attend[data.occ] || []).filter((w) => w.uid !== data.who.uid);
@@ -360,7 +376,9 @@ export class RoomView {
     const img = $(".face", el);
     if (img.getAttribute("src") !== m.icon) img.src = m.icon;
     $(".name", el).textContent = m.name;
-    $(".goal", el).textContent = m.goal || "";
+    const goalEl = $(".goal", el);
+    goalEl.textContent = m.goal || "";
+    if (m.goal && m.cheers?.length) goalEl.append(h("span", "cheer-count", ` 📣${m.cheers.length}`));
     el.classList.toggle("is-seated", Boolean(m.seat));
     el.classList.toggle("is-speaking", this.speakers.has(m.id));
     let mic = $(".mic", el);
@@ -391,6 +409,9 @@ export class RoomView {
       const p = this.toLogical(e.clientX, e.clientY);
       const me = this.members.get(this.me.id);
       if (me && Math.hypot(p.x - me.x, p.y - me.y) < 24) return this.locate();
+      for (const m of this.members.values()) {
+        if (m.id !== this.me.id && Math.hypot(p.x - m.x, p.y - m.y) < 24) return this.openMember(m.id);
+      }
       const seatEl = e.target.closest(".seat");
       if (seatEl) return this.goToSeat(seatEl.dataset.seat);
       this.walkTo(p.x, p.y);
@@ -738,8 +759,9 @@ export class RoomView {
     list.replaceChildren(
       ...people.map((m) => {
         const li = h("li");
-        const b = h("button", `person ${m.id === this.me.id ? "is-me" : ""}`);
-        b.type = "button";
+        const b = h("div", `person ${m.id === this.me.id ? "is-me" : ""}`);
+        b.setAttribute("role", "button");
+        b.tabIndex = 0;
         const img = h("img");
         img.src = m.icon;
         img.alt = "";
@@ -750,12 +772,15 @@ export class RoomView {
           img,
           h("span", "p-name", `${m.name}${m.id === this.me.id ? "（自分）" : ""}${m.mic ? " 🎙" : ""}`),
           h("span", "p-area", where),
-          h("span", "p-goal", m.goal ? `🎯 ${m.goal}` : "")
+          this.goalLine(m)
         );
+        const cheer = this.cheerButton(m, true);
+        if (cheer) b.append(cheer);
         b.onclick = () => {
           if (MOBILE.matches) this.setPeopleOpen(false);
           this.pulse(m.id, true);
         };
+        b.onkeydown = (e) => e.key === "Enter" && b.onclick();
         li.append(b);
         return li;
       })
@@ -1056,6 +1081,7 @@ export class RoomView {
       if (act === "chat") this.setChatOpen(this.app.classList.contains("chat-closed"));
       if (act === "mic") this.toggleMic();
       if (act === "schedule") this.openSchedule();
+      if (act === "stats") this.openStats();
     });
     this.on($(".people-close"), "click", () => this.setPeopleOpen(false));
   }
@@ -1098,5 +1124,106 @@ export class RoomView {
     el.classList.remove("is-pulse");
     void el.offsetWidth;
     el.classList.add("is-pulse");
+  }
+
+  // ---------- 応援 ----------
+  goalLine(m) {
+    const line = h("span", "p-goal", m.goal ? `🎯 ${m.goal}` : "");
+    if (m.goal && m.cheers?.length) line.append(h("span", "cheer-count", ` 📣${m.cheers.length}`));
+    return line;
+  }
+
+  // 応援ボタン（自分・目標なしの人には出さない）
+  cheerButton(m, small = false) {
+    if (m.id === this.me.id || !m.goal) return null;
+    const done = (m.cheers || []).some((c) => c.uid === this.me.id);
+    const b = h("button", `cheer ${small ? "cheer-small" : ""} ${done ? "is-done" : ""}`, done ? "📣 応援済み" : "📣 応援");
+    b.type = "button";
+    b.disabled = done;
+    b.setAttribute("aria-label", done ? `${m.name}さんを応援済み` : `${m.name}さんの目標を応援する`);
+    b.onclick = (e) => {
+      e.stopPropagation();
+      this.send({ t: "cheer", to: m.id });
+    };
+    return b;
+  }
+
+  openMember(id) {
+    const m = this.members.get(id);
+    if (!m) return;
+    this.memberOpen = id;
+    this.fillMember(m);
+    $("#member-dialog").showModal();
+  }
+
+  fillMember(m) {
+    const d = $("#member-dialog");
+    $(".member-head img", d).src = m.icon;
+    $(".dialog-title", d).textContent = m.name;
+    const a = areaInfo(m.area);
+    const seat = m.seat && SEATS.find((s) => s.id === m.seat);
+    $(".member-where", d).textContent = seat?.booth ? `${a.emoji} ブース${seat.booth}で視聴中` : `${a.emoji} ${a.name}${m.seat ? "・着席中" : ""}`;
+    $(".member-goal", d).textContent = m.goal ? `🎯 ${m.goal}` : "今日やることは、まだ書かれていません。";
+    const cheers = $(".member-cheers", d);
+    cheers.replaceChildren();
+    if (m.cheers?.length) {
+      cheers.append(h("span", "", `📣 ${m.cheers.length}人が応援中`));
+      for (const c of m.cheers.slice(0, 8)) {
+        const img = h("img");
+        img.src = c.icon;
+        img.alt = c.name;
+        img.title = c.name;
+        cheers.append(img);
+      }
+    }
+    const btn = $(".cheer-btn", d);
+    const done = (m.cheers || []).some((c) => c.uid === this.me.id);
+    btn.hidden = !m.goal;
+    btn.disabled = done;
+    btn.textContent = done ? "📣 応援しました！" : "📣 応援する";
+    btn.onclick = () => this.send({ t: "cheer", to: m.id });
+  }
+
+  // ---------- がんばりのきろく ----------
+  initStats() {
+    this.on($("#stats-btn"), "click", () => this.openStats());
+    this.on($("#stats-dialog .share-btn"), "click", () => this.lastStats && share(this.lastStats));
+  }
+
+  async openStats() {
+    const body = $("#stats-dialog .stats-body");
+    $("#stats-dialog").showModal();
+    try {
+      this.lastStats = await loadStats();
+      renderStats(body, this.lastStats);
+    } catch (e) {
+      body.replaceChildren(h("p", "hint", e.message));
+    }
+  }
+
+  // ---------- 座ったまま長いあいだ操作がないとき ----------
+  initIdle() {
+    this.lastActivity = Date.now();
+    const touch = () => (this.lastActivity = Date.now());
+    for (const ev of ["pointerdown", "keydown", "wheel", "touchstart"]) this.on(window, ev, touch, { passive: true });
+    const dialog = $("#still-dialog");
+    this.on(dialog, "close", () => {
+      clearTimeout(this.idleStandTimer);
+      document.title = "ゆるまな自習室";
+      this.lastActivity = Date.now();
+      if (dialog.returnValue === "stand") this.send({ t: "stand" });
+    });
+    this.idleTimer = setInterval(() => {
+      const me = this.members.get(this.me.id);
+      if (!me?.seat || dialog.open || Date.now() - this.lastActivity < IDLE_ASK_MS) return;
+      dialog.returnValue = "";
+      dialog.showModal();
+      document.title = "☕ まだがんばってる？｜ゆるまな自習室";
+      if (soundSetting() === "on") chime();
+      this.idleStandTimer = setTimeout(() => {
+        dialog.close("stand");
+        toast("しばらく返事がなかったので、席を立ちました");
+      }, IDLE_WAIT_MS);
+    }, 60 * 1000);
   }
 }
