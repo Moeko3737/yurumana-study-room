@@ -553,3 +553,32 @@ img { display: block; }
 .chat-sound[aria-pressed="false"] { opacity: .6; }
 .btn-stand.is-pulse { animation: standPulse .9s ease 2; }
 @keyframes standPulse { 50% { box-shadow: 0 0 0 6px rgba(127, 163, 107, .45); background: #d6e6c6; } }
+
+/* ---------- スマホの細かい崩れ直し ---------- */
+.lead, .tutorial-body, .hint, .privacy { text-wrap: pretty; }
+.lead { text-wrap: balance; }
+.seat-bar .btn { white-space: nowrap; }
+@media (max-width: 760px) {
+  /* 着席バー：横いっぱいに1行で。目標の文字は縮めて省略 */
+  .seat-bar {
+    left: 8px; right: 8px; transform: none; max-width: none;
+    padding: 6px 6px 6px 12px; gap: 6px;
+  }
+  .seat-goal { flex: 1; min-width: 0; max-width: none; font-size: 12px; }
+  .seat-bar .btn { padding: 7px 10px; font-size: 12px; }
+  /* チャットは部屋の枠の中で、下まで（ツールバーのぶんを二重に空けない） */
+  .chat { bottom: 0; height: 66%; }
+  /* お知らせは着席バーより上に */
+  .toast { bottom: calc(var(--dock-h) + 70px + env(safe-area-inset-bottom)); max-width: calc(100% - 32px); }
+  body.sheet-open .toast { bottom: calc(66% + var(--dock-h) + 12px); }
+  /* ログイン画面 */
+  .auth { padding: 16px 12px; }
+  .auth-card { padding: 22px 18px; gap: 12px; }
+  .logo { font-size: 34px; }
+  .logo span { font-size: 18px; }
+  #demo-btn { font-size: 14px; padding: 10px 12px; }
+}
+@media (max-width: 380px) {
+  .seat-goal { display: none; } /* とても狭い画面では、目標はアイコンのそばと一覧で見られるので省く */
+  .seat-bar { justify-content: flex-end; }
+}
