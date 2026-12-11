@@ -37,7 +37,10 @@ function areaList(areas) {
 // 今日の内訳の帯グラフ
 export function todayBlock(stats) {
   const box = h("div", "today");
-  box.append(h("div", "today-label", "今日のがんばり"));
+  const mocchi = h("img", "today-mocchi");
+  mocchi.src = "/img/manamocchi-write.png";
+  mocchi.alt = "";
+  box.append(mocchi, h("div", "today-label", "今日のがんばり"));
   const big = h("div", "today-total", stats.todayTotal >= 60 ? fmt(stats.todayTotal) : "まだこれから🌱");
   box.append(big);
   const list = areaList(stats.todayAreas);

@@ -155,17 +155,20 @@ function tomatoTimer(x, y) {
   );
 }
 
-// ゆるまなの、芽が生えたおもちの子（お昼寝中）
+// ゆるまなのマスコット「まなもっち」（座ってお昼寝中）
 function mochi(x, y, s = 1) {
+  const ink = "#3b2f28";
   return g(
-    `<ellipse cx="2" cy="20" rx="34" ry="6" fill="#7a5a3a" opacity=".13"/>` +
-      `<path d="M-32 18 C-34 4 -22 -14 0 -14 C22 -14 34 2 33 18 C30 22 22 21 18 19 C14 22 -12 22 -18 19 C-22 22 -30 22 -32 18 Z" fill="#fff" stroke="#3b2f28" stroke-width="2.4" stroke-linejoin="round"/>` +
-      `<path d="M-13 2 q4 3 8 0 M5 2 q4 3 8 0" stroke="#3b2f28" stroke-width="2" fill="none" stroke-linecap="round"/>` +
-      `<path d="M-3 8 q3 2.5 6 0" stroke="#3b2f28" stroke-width="1.8" fill="none" stroke-linecap="round"/>` +
-      `<path d="M0 -14 q0 -6 -1 -9" stroke="#3b2f28" stroke-width="2" fill="none" stroke-linecap="round"/>` +
-      `<path d="M-1 -22 c-6 -8 -16 -7 -17 -2 c4 5 12 5 17 2 z" fill="${C.sage}" stroke="#3b2f28" stroke-width="1.8" stroke-linejoin="round"/>` +
-      `<path d="M-1 -22 c4 -9 14 -10 17 -5 c-3 6 -12 7 -17 5 z" fill="${C.sage}" stroke="#3b2f28" stroke-width="1.8" stroke-linejoin="round"/>` +
-      `<text x="26" y="-12" font-size="11" fill="#9b8a78" font-family="sans-serif">z</text><text x="33" y="-20" font-size="8" fill="#9b8a78" font-family="sans-serif">z</text>`,
+    `<ellipse cx="0" cy="36" rx="28" ry="5" fill="#7a5a3a" opacity=".13"/>` +
+      `<path d="M0 -26 C16 -26 24 -10 27 8 C30 24 22 32 0 32 C-22 32 -30 24 -27 8 C-24 -10 -16 -26 0 -26 Z" fill="#fff" stroke="${ink}" stroke-width="2.6" stroke-linejoin="round"/>` +
+      `<circle cx="-13" cy="30" r="8" fill="#fff" stroke="${ink}" stroke-width="2.4"/>` +
+      `<circle cx="13" cy="30" r="8" fill="#fff" stroke="${ink}" stroke-width="2.4"/>` +
+      `<path d="M-12 2 q3 2.5 6 0 M6 2 q3 2.5 6 0" stroke="${ink}" stroke-width="2" fill="none" stroke-linecap="round"/>` +
+      `<path d="M-2.5 7.5 q2.5 2 5 0" stroke="${ink}" stroke-width="1.8" fill="none" stroke-linecap="round"/>` +
+      `<path d="M0 -26 v-6" stroke="${ink}" stroke-width="2.2" stroke-linecap="round"/>` +
+      `<path d="M0 -32 c-4 -7 -14 -8 -15 -2 c3 5 11 5 15 2 z" fill="${C.sage}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>` +
+      `<path d="M0 -32 c3 -9 14 -11 17 -5 c-3 6 -12 8 -17 5 z" fill="${C.sage}" stroke="${ink}" stroke-width="2" stroke-linejoin="round"/>` +
+      `<text x="22" y="-14" font-size="11" fill="#9b8a78" font-family="sans-serif">z</text><text x="29" y="-22" font-size="8" fill="#9b8a78" font-family="sans-serif">z</text>`,
     `transform="translate(${x} ${y}) scale(${s})"`
   );
 }
@@ -365,7 +368,7 @@ SEATS.filter((s) => s.area === "lounge").forEach((s, i) => add(cushion(s.x, s.y,
 add(shadow(112, 500, 196, 34, 17));
 add(`<rect x="112" y="500" width="196" height="34" rx="17" fill="${C.wood}" stroke="${C.woodEdge}" stroke-width="1.5"/>`);
 add(mug(140, 517, "#f6efe6") + mug(163, 511, "#e7efe0", "#b5835a") + cookies(205, 517) + books(248, 517, 90) + mug(282, 518, "#f3e0d8", "#d98c6b"));
-add(mochi(372, 520, 0.5));
+add(mochi(372, 514, 0.55));
 add(plant(382, 600, 14));
 
 // --- ポモドーロ ---
@@ -393,7 +396,7 @@ add(plant(730, 604, 14) + plant(962, 604, 14));
 add(`<rect x="${ENTRANCE.x - 58}" y="${ENTRANCE.y - 20}" width="116" height="40" rx="20" fill="${C.sageLight}" stroke="${C.sage}" stroke-width="2"/>`);
 add(sprout(ENTRANCE.x - 32, ENTRANCE.y + 2, 0.8));
 add(`<text x="${ENTRANCE.x + 8}" y="${ENTRANCE.y + 6}" text-anchor="middle" font-size="15" font-weight="800" fill="#5f8650" font-family="'Hiragino Maru Gothic ProN','Zen Maru Gothic',sans-serif">ゆるまな</text>`);
-add(mochi(700, 378, 0.5));
+add(mochi(700, 372, 0.55));
 add(plant(600, 300, 14) + plant(600, 40, 14) + plant(405, 380, 13));
 
 
@@ -411,10 +414,9 @@ const target = fileURLToPath(new URL("../public/img/room.svg", import.meta.url))
 writeFileSync(target, out.join("\n"));
 console.log("wrote", target);
 
-// ロゴやログイン画面で使う、芽とおもちの子の単体画像
+// ロゴで使う、芽の単体画像
 const one = (name, w, hgt, inner) => {
   const file = fileURLToPath(new URL(`../public/img/${name}.svg`, import.meta.url));
   writeFileSync(file, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-w / 2} ${-hgt / 2} ${w} ${hgt}" width="${w}" height="${hgt}">${inner}</svg>\n`);
 };
 one("sprout", 32, 24, sprout(0, 4, 1));
-one("mochi", 96, 72, mochi(-4, 6, 1));

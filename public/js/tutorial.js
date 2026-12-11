@@ -4,6 +4,7 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const phone = () => window.matchMedia("(max-width: 760px)").matches;
 
 const WELCOME = {
+  mascot: "/img/manamocchi-read.png",
   title: "ようこそ、ゆるまな自習室へ🌱",
   body: "知っている人の気配を感じながら、それぞれ好きなことをする部屋です。使い方を30秒だけ案内しますね。",
 };
@@ -134,6 +135,11 @@ export class Tutorial {
     this.i = i;
     const s = this.list[i];
     $(".tutorial-step", this.el).textContent = `${i + 1} / ${this.list.length}`;
+    // 最初と最後はまなもっちが案内
+    const mascot = $(".tutorial-mocchi", this.el);
+    const src = s.mascot || (i === this.list.length - 1 ? "/img/manamocchi-wave.png" : "");
+    mascot.hidden = !src;
+    if (src) mascot.src = src;
     $("#tutorial-title").textContent = s.title;
     $(".tutorial-body", this.el).textContent = s.body;
     $('[data-act="next"]', this.el).textContent = i === this.list.length - 1 ? "はじめる" : "つぎへ";
