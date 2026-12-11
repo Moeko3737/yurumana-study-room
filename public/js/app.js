@@ -1,0 +1,249 @@
+// 画面の入口：ログイン・登録・デモ入室・プロフィール。部屋の中の処理は room.js。
+
+import { fileToIcon } from "./image.js";
+import { RoomView } from "./room.js";
+import { Tutorial } from "./tutorial.js";
+import { api, toast } from "./util.js";
+
+const $ = (sel, root = document) => root.querySelector(sel);
+
+const state = { config: null, me: null, room: null };
+
+async function boot() {
+  try {
+    const [config, me] = await Promise.all([api("/api/config"), api("/api/me")]);
+    state.config = config;
+    $("#boot").hidden = true;
+    if (me.user) enterRoom(me.user);
+    else showAuth();
+  } catch (e) {
+    $("#boot").textContent = "ひらけませんでした。通信を確認して、ページを再読み込みしてください。";
+  }
+}
+
+// ---------- ログイン・登録 ----------
+
+function showAuth() {
+  $("#app").hidden = true;
+  $("#auth").hidden = false;
+  $(".invite").hidden = !state.config.inviteRequired;
+  $(".invite input").required = state.config.inviteRequired;
+}
+
+function setBusy(form, busy) {
+  form.querySelectorAll("button, input").forEach((el) => (el.disabled = busy));
+}
+
+function initAuth() {
+  // タブ切り替え
+  document.querySelectorAll(".auth .tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      document.querySelectorAll(".auth .tab").forEach((t) => {
+        t.classList.toggle("is-active", t === tab);
+        t.setAttribute("aria-selected", String(t === tab));
+      });
+      document.querySelectorAll(".auth [data-panel]").forEach((p) => (p.hidden = p.dataset.panel !== tab.dataset.tab));
+    });
+  });
+
+  $("#demo-btn").addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      const { user } = await api("/api/demo", { method: "POST" });
+      enterRoom(user);
+    } catch (err) {
+      toast(err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  const loginForm = $("#login-form");
+  loginForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(loginForm);
+    const err = $(".form-error", loginForm);
+    err.textContent = "";
+    setBusy(loginForm, true);
+    try {
+      const { user } = await api("/api/login", {
+        method: "POST",
+        body: { loginId: f.get("loginId"), password: f.get("password") },
+      });
+      loginForm.reset();
+      enterRoom(user);
+    } catch (e2) {
+      err.textContent = e2.message;
+    } finally {
+      setBusy(loginForm, false);
+    }
+  });
+
+  const regForm = $("#register-form");
+  let iconData = null;
+  $('input[name="iconFile"]', regForm).addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      iconData = await fileToIcon(file);
+      $(".icon-preview", regForm).src = iconData;
+    } catch (e2) {
+      $(".form-error", regForm).textContent = e2.message;
+    }
+  });
+  regForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(regForm);
+    const err = $(".form-error", regForm);
+    err.textContent = "";
+    if (!iconData) {
+      err.textContent = "アイコン画像を選んでください（Slackと同じ画像がおすすめです）";
+      return;
+    }
+    setBusy(regForm, true);
+    try {
+      const { user } = await api("/api/register", {
+        method: "POST",
+        body: {
+          loginId: f.get("loginId"),
+          password: f.get("password"),
+          name: f.get("name"),
+          inviteCode: f.get("inviteCode") || undefined,
+          icon: iconData,
+        },
+      });
+      regForm.reset();
+      enterRoom(user);
+    } catch (e2) {
+      err.textContent = e2.message;
+    } finally {
+      setBusy(regForm, false);
+    }
+  });
+}
+
+// ---------- 部屋に入る ----------
+
+function enterRoom(user) {
+  state.me = user;
+  $("#auth").hidden = true;
+  $("#app").hidden = false;
+  $("#demo-badge").hidden = !user.isDemo;
+  $("#me-btn img").src = user.icon;
+
+  if (state.room) state.room.destroy();
+  state.room = new RoomView({
+    me: user,
+    config: state.config,
+    onRemoved: () => location.reload(),
+  });
+
+  const tutorial = new Tutorial({
+    onDone: () => {
+      if (!state.me.tutorialDone) {
+        state.me.tutorialDone = true;
+        api("/api/me/tutorial", { method: "POST" }).catch(() => {});
+      }
+    },
+  });
+  $("#help-btn").onclick = () => tutorial.start();
+  // 初めて入る人には案内を出す（部屋の描画が終わってから）
+  if (!user.tutorialDone) state.room.ready.then(() => tutorial.start());
+}
+
+// ---------- プロフィール ----------
+
+function initProfile() {
+  const dialog = $("#me-dialog");
+  const form = $("form", dialog);
+  const err = $(".form-error", dialog);
+  let newIcon = null;
+
+  $("#me-btn").addEventListener("click", () => {
+    const me = state.me;
+    newIcon = null;
+    err.textContent = "";
+    dialog.classList.toggle("is-demo", me.isDemo);
+    $(".icon-preview", dialog).src = me.icon;
+    form.elements.name.value = me.name;
+    const del = $('[data-act="delete"]', dialog);
+    del.textContent = "アカウントを削除";
+    del.dataset.armed = "";
+    dialog.showModal();
+  });
+
+  $('input[name="iconFile"]', dialog).addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      newIcon = await fileToIcon(file);
+      $(".icon-preview", dialog).src = newIcon;
+    } catch (e2) {
+      err.textContent = e2.message;
+    }
+  });
+
+  // Enter キーで「閉じる」が押されないように、保存として扱う
+  form.elements.name.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) {
+      e.preventDefault();
+      save();
+    }
+  });
+
+  async function save() {
+    const body = {};
+    const name = form.elements.name.value.trim();
+    if (name && name !== state.me.name) body.name = name;
+    if (newIcon) body.icon = newIcon;
+    if (!Object.keys(body).length) return dialog.close();
+    try {
+      const { user } = await api("/api/me", { method: "PATCH", body });
+      state.me = { ...state.me, ...user };
+      $("#me-btn img").src = user.icon;
+      state.room?.setMe(state.me);
+      dialog.close();
+      toast("プロフィールを保存しました");
+    } catch (e2) {
+      err.textContent = e2.message;
+    }
+  }
+
+  form.addEventListener("submit", (e) => {
+    if (e.submitter?.value === "save") {
+      e.preventDefault();
+      save();
+    }
+  });
+
+  $('[data-act="logout"]', dialog).addEventListener("click", async () => {
+    await api("/api/logout", { method: "POST" }).catch(() => {});
+    location.reload();
+  });
+
+  $('[data-act="end-demo"]', dialog).addEventListener("click", async () => {
+    await api("/api/me", { method: "DELETE" }).catch(() => {});
+    location.reload();
+  });
+
+  // 削除は2回押しで確定
+  $('[data-act="delete"]', dialog).addEventListener("click", async (e) => {
+    const btn = e.currentTarget;
+    if (!btn.dataset.armed) {
+      btn.dataset.armed = "1";
+      btn.textContent = "本当に削除する（元に戻せません）";
+      return;
+    }
+    try {
+      await api("/api/me", { method: "DELETE" });
+      location.reload();
+    } catch (e2) {
+      err.textContent = e2.message;
+    }
+  });
+}
+
+initAuth();
+initProfile();
+boot();

@@ -1,0 +1,6 @@
+# ローカルで談話室の音声を試すときは、このファイルを .dev.vars という名前でコピーして値を入れる
+# （.dev.vars は GitHub に上がらない）
+LIVEKIT_URL=wss://xxxx.livekit.cloud
+LIVEKIT_API_KEY=
+LIVEKIT_API_SECRET=
+# INVITE_CODE=

@@ -1,0 +1,205 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import { applyAction, newMember, cleanLine } from "../src/room-logic.js";
+import { RoomCore } from "../src/room-core.js";
+import { AccountsStore } from "../src/accounts-store.js";
+import { livekitToken } from "../src/livekit.js";
+import { SEATS, AREAS, SEAT_BY_ID, areaAt } from "../public/js/layout.js";
+import { fakeSql, fakeRoomCtx, FakeSocket } from "./fakes.js";
+
+const alice = { id: "u-alice", name: "ありす", icon: "/api/icon/u-alice?v=1" };
+const bob = { id: "u-bob", name: "ぼぶ", icon: "/api/icon/u-bob?v=1" };
+
+test("間取り：すべての席が自分のエリアの中にある", () => {
+  for (const s of SEATS) assert.equal(areaAt(s.x, s.y), s.area, s.id);
+  assert.equal(new Set(SEATS.map((s) => s.id)).size, SEATS.length);
+  assert.equal(AREAS.length, 5);
+});
+
+test("移動：部屋の外は内側に収まり、席を立ち、エリアが変わる", () => {
+  const m = { ...newMember(alice), seat: "study-0-u0" };
+  const r = applyAction(m, { t: "move", x: 5000, y: -10 });
+  assert.equal(r.member.x, 976);
+  assert.equal(r.member.y, 24);
+  assert.equal(r.member.seat, null);
+  assert.equal(applyAction(m, { t: "move", x: 600, y: 100 }).member.area, "lounge");
+  assert.ok(applyAction(m, { t: "move", x: "a", y: 1 }).error);
+});
+
+test("着席：目標は空でも座れる。座っている席には座れない", () => {
+  const m = newMember(alice);
+  const r1 = applyAction(m, { t: "sit", seat: "study-0-u1", goal: "" });
+  assert.equal(r1.member.seat, "study-0-u1");
+  assert.equal(r1.member.goal, "");
+  assert.equal(r1.member.area, "study");
+  const r2 = applyAction(m, { t: "sit", seat: "study-0-u1", goal: "復習" }, new Set(["study-0-u1"]));
+  assert.ok(r2.error);
+  const r3 = applyAction(m, { t: "sit", seat: "pomo-0", goal: "  授業の\n復習  " });
+  assert.equal(r3.member.goal, "授業の 復習");
+});
+
+test("目標は40文字まで", () => {
+  assert.equal(Array.from(cleanLine("あ".repeat(60), 40)).length, 40);
+});
+
+test("マイクは談話室の中でだけオンにできる", () => {
+  const m = newMember(alice);
+  assert.equal(applyAction(m, { t: "mic", on: true }).member.mic, false);
+  const inLounge = applyAction(m, { t: "move", x: 700, y: 150 }).member;
+  const on = applyAction(inLounge, { t: "mic", on: true }).member;
+  assert.equal(on.mic, true);
+  assert.equal(applyAction(on, { t: "move", x: 200, y: 200 }).member.mic, false);
+});
+
+test("チャット：エリアチャットはそのエリアにいる人だけ", () => {
+  const m = newMember(alice);
+  assert.deepEqual(applyAction(m, { t: "chat", ch: "all", text: " やっほー " }).chat, { ch: "all", text: "やっほー" });
+  assert.ok(applyAction(m, { t: "chat", ch: "lounge", text: "hi" }).error);
+  assert.ok(applyAction(m, { t: "chat", ch: "all", text: "   " }).error);
+  const inLounge = { ...m, area: "lounge" };
+  assert.equal(applyAction(inLounge, { t: "chat", ch: "lounge", text: "hi" }).chat.ch, "lounge");
+});
+
+test("部屋：2人が入室して、位置・着席・目標・チャットが相手に届く", () => {
+  const ctx = fakeRoomCtx();
+  const room = new RoomCore(ctx);
+  const a = new FakeSocket();
+  const b = new FakeSocket();
+  room.accept(a, alice, "main");
+  room.accept(b, bob, "main");
+
+  assert.equal(a.last("join").member.id, "u-bob");
+  const welcomeB = b.sent[0];
+  assert.equal(welcomeB.t, "welcome");
+  assert.deepEqual(welcomeB.members.map((m) => m.id).sort(), ["u-alice", "u-bob"]);
+
+  room.message(a, JSON.stringify({ t: "move", x: 300, y: 200 }));
+  assert.deepEqual([b.last("update").member.x, b.last("update").member.y], [300, 200]);
+
+  room.message(a, JSON.stringify({ t: "sit", seat: "study-1-u0", goal: "漫画のネームを描く" }));
+  const upd = b.last("update").member;
+  assert.equal(upd.seat, "study-1-u0");
+  assert.equal(upd.goal, "漫画のネームを描く");
+
+  // 同じ席に bob は座れない
+  room.message(b, JSON.stringify({ t: "sit", seat: "study-1-u0", goal: "" }));
+  assert.equal(b.last().t, "error");
+
+  room.message(b, JSON.stringify({ t: "chat", ch: "all", text: "こんばんは" }));
+  const chat = a.last("chat").msg;
+  assert.equal(chat.name, "ぼぶ");
+  assert.equal(chat.text, "こんばんは");
+
+  // 後から入った人にもチャット履歴が届く
+  const c = new FakeSocket();
+  room.accept(c, { id: "u-c", name: "しー", icon: "/x" }, "main");
+  assert.equal(c.sent[0].chat.all.length, 1);
+  assert.equal(c.sent[0].members.find((m) => m.id === "u-alice").goal, "漫画のネームを描く");
+
+  room.close(b);
+  b.closed = { code: 1000 };
+  assert.equal(a.last("leave").id, "u-bob");
+});
+
+test("部屋：同じ人が別の端末で入り直すと、古い接続だけ閉じて退室扱いにしない", () => {
+  const ctx = fakeRoomCtx();
+  const room = new RoomCore(ctx);
+  const a = new FakeSocket();
+  const b1 = new FakeSocket();
+  room.accept(a, alice, "main");
+  room.accept(b1, bob, "main");
+  const b2 = new FakeSocket();
+  room.accept(b2, bob, "main");
+  assert.equal(b1.closed.code, 4000);
+  room.close(b1); // 古い接続の close 通知があとから届いても…
+  assert.equal(a.sent.filter((m) => m.t === "leave").length, 0); // 退室は知らせない
+  assert.equal(b2.sent[0].members.filter((m) => m.id === "u-bob").length, 1);
+});
+
+test("デモ部屋には架空の参加者がいて、その席には座れない", () => {
+  const ctx = fakeRoomCtx();
+  const room = new RoomCore(ctx);
+  const a = new FakeSocket();
+  room.accept(a, alice, "demo");
+  const npcs = a.sent[0].members.filter((m) => m.npc);
+  assert.equal(npcs.length, 4);
+  room.message(a, JSON.stringify({ t: "sit", seat: npcs[0].seat, goal: "" }));
+  assert.equal(a.last().t, "error");
+});
+
+test("アカウント：登録・ログイン・セッション・プロフィール変更・削除", async () => {
+  const store = new AccountsStore(fakeSql());
+  const icon = { type: "image/jpeg", bytes: new Uint8Array([1, 2, 3]).buffer };
+
+  assert.ok((await store.register({ loginId: "a", password: "password1", name: "x", icon })).error);
+  assert.ok((await store.register({ loginId: "moeko", password: "short", name: "x", icon })).error);
+  assert.ok((await store.register({ loginId: "moeko", password: "password1", name: "", icon })).error);
+
+  const r = await store.register({ loginId: "Moeko", password: "password1", name: "もえこ", icon });
+  assert.equal(r.user.name, "もえこ");
+  assert.match(r.user.icon, /^\/api\/icon\/.+\?v=1$/);
+  assert.ok((await store.register({ loginId: "moeko", password: "password2", name: "別人", icon })).error);
+
+  assert.equal((await store.getSession(r.token)).id, r.user.id);
+  assert.ok((await store.login({ loginId: "moeko", password: "wrong-pass" })).error);
+  const l = await store.login({ loginId: "MOEKO", password: "password1" });
+  assert.equal(l.user.id, r.user.id);
+
+  const u = store.updateProfile(r.user.id, { name: "もえこ🌙" });
+  assert.equal(u.user.name, "もえこ🌙");
+  store.updateProfile(r.user.id, { icon });
+  assert.match((await store.getSession(l.token)).icon, /\?v=2$/);
+  assert.equal(store.getIcon(r.user.id).type, "image/jpeg");
+
+  await store.logout(l.token);
+  assert.equal(await store.getSession(l.token), null);
+
+  store.deleteUser(r.user.id);
+  assert.equal(await store.getSession(r.token), null);
+  assert.equal(store.getIcon(r.user.id), null);
+});
+
+test("アカウント：パスワードを10回まちがえると一時ロック", async () => {
+  const store = new AccountsStore(fakeSql());
+  const icon = { type: "image/png", bytes: new Uint8Array([1]).buffer };
+  await store.register({ loginId: "kuro", password: "password1", name: "くろ", icon });
+  for (let i = 0; i < 10; i++) await store.login({ loginId: "kuro", password: "nope-nope" });
+  const r = await store.login({ loginId: "kuro", password: "password1" });
+  assert.match(r.error, /10分/);
+});
+
+test("デモ：架空プロフィールで入れて、24時間で消える", async () => {
+  let now = 1_000_000;
+  const store = new AccountsStore(fakeSql(), () => now);
+  const d = await store.createDemo();
+  assert.equal(d.user.isDemo, true);
+  assert.match(d.user.icon, /^\/demo-icons\/\d\.svg$/);
+  assert.equal(store.updateProfile(d.user.id, { name: "x" }).error.includes("デモ"), true);
+  now += 25 * 60 * 60 * 1000;
+  await store.createDemo(); // 次のデモ作成時に古いものを片づける
+  assert.equal(await store.getSession(d.token), null);
+});
+
+test("LiveKit の入室券：HS256 で署名され、部屋名と本人が入っている", async () => {
+  const token = await livekitToken({
+    apiKey: "APIkey",
+    apiSecret: "secret-secret-secret",
+    room: "yurumana-main-lounge",
+    identity: "u-alice",
+    name: "ありす",
+  });
+  const [h, p, s] = token.split(".");
+  const payload = JSON.parse(Buffer.from(p, "base64url").toString());
+  assert.equal(JSON.parse(Buffer.from(h, "base64url").toString()).alg, "HS256");
+  assert.equal(payload.iss, "APIkey");
+  assert.equal(payload.sub, "u-alice");
+  assert.equal(payload.video.room, "yurumana-main-lounge");
+  const { createHmac } = await import("node:crypto");
+  const expected = createHmac("sha256", "secret-secret-secret").update(`${h}.${p}`).digest("base64url");
+  assert.equal(s, expected);
+});
+
+test("席の id から座標を引ける", () => {
+  assert.equal(SEAT_BY_ID.get("pomo-0").area, "pomodoro");
+});

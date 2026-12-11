@@ -1,0 +1,189 @@
+// 1つの部屋のリアルタイム処理。
+// WebSocket の「休止（Hibernation）」に対応するため、各参加者の状態は接続ごとの attachment に持たせ、
+// 部屋が眠って起きたあとでも ctx.getWebSockets() から全員を復元できるようにしている。
+
+import { applyAction, newMember, publicMember, DEMO_NPCS } from "./room-logic.js";
+import { CHANNELS } from "../public/js/layout.js";
+
+const CHAT_KEEP_MS = 24 * 60 * 60 * 1000; // チャットは24時間で消える（保存期間は仮）
+const CHAT_KEEP_COUNT = 50; // 1チャンネルあたり最新50件まで
+
+export class RoomCore {
+  constructor(ctx) {
+    this.ctx = ctx;
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS chat (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      ch TEXT NOT NULL,
+      uid TEXT NOT NULL,
+      name TEXT NOT NULL,
+      icon TEXT NOT NULL,
+      text TEXT NOT NULL,
+      ts INTEGER NOT NULL
+    )`);
+  }
+
+  // いま部屋にいる人（同じ人が別の画面で入り直した古い接続は除く）
+  sockets() {
+    return this.ctx.getWebSockets().filter((ws) => {
+      const a = ws.deserializeAttachment();
+      return a && !a.replaced;
+    });
+  }
+
+  members(kind) {
+    const list = this.sockets().map((ws) => ws.deserializeAttachment().member);
+    if (kind === "demo") list.push(...DEMO_NPCS);
+    return list;
+  }
+
+  send(ws, data) {
+    try {
+      ws.send(JSON.stringify(data));
+    } catch {
+      // 切れかけの接続には送れないことがある。気にせず続ける
+    }
+  }
+
+  broadcast(data, except) {
+    const text = JSON.stringify(data);
+    for (const ws of this.sockets()) {
+      if (ws === except) continue;
+      try {
+        ws.send(text);
+      } catch {}
+    }
+  }
+
+  chatHistory() {
+    const cutoff = Date.now() - CHAT_KEEP_MS;
+    const out = {};
+    for (const ch of CHANNELS) {
+      out[ch] = this.ctx.storage.sql
+        .exec(
+          "SELECT id, ch, uid, name, icon, text, ts FROM chat WHERE ch = ? AND ts >= ? ORDER BY id DESC LIMIT ?",
+          ch,
+          cutoff,
+          CHAT_KEEP_COUNT
+        )
+        .toArray()
+        .reverse();
+    }
+    return out;
+  }
+
+  // 新しい接続を受け入れる。profile = { id, name, icon }, kind = "main" | "demo"
+  accept(ws, profile, kind) {
+    // 同じ人の古い接続があれば、置き換える
+    for (const old of this.ctx.getWebSockets(profile.id)) {
+      const a = old.deserializeAttachment();
+      if (!a || a.replaced) continue;
+      old.serializeAttachment({ ...a, replaced: true });
+      try {
+        old.close(4000, "replaced");
+      } catch {}
+    }
+
+    this.ctx.acceptWebSocket(ws, [profile.id]);
+    const member = newMember(profile, this.sockets().length);
+    ws.serializeAttachment({ member, kind, connId: crypto.randomUUID() });
+
+    this.send(ws, {
+      t: "welcome",
+      you: member.id,
+      kind,
+      members: this.members(kind).map(publicMember),
+      chat: this.chatHistory(),
+    });
+    this.broadcast({ t: "join", member: publicMember(member) }, ws);
+  }
+
+  message(ws, raw) {
+    const att = ws.deserializeAttachment();
+    if (!att || att.replaced) return;
+    let msg;
+    try {
+      msg = JSON.parse(typeof raw === "string" ? raw : new TextDecoder().decode(raw));
+    } catch {
+      return this.send(ws, { t: "error", message: "メッセージを読み取れませんでした" });
+    }
+
+    const occupied = new Set(
+      this.members(att.kind)
+        .filter((m) => m.id !== att.member.id && m.seat)
+        .map((m) => m.seat)
+    );
+    const result = applyAction(att.member, msg, occupied);
+
+    if (result.error) return this.send(ws, { t: "error", message: result.error });
+
+    if (result.member) {
+      ws.serializeAttachment({ ...att, member: result.member });
+      this.broadcast({ t: "update", member: publicMember(result.member) });
+    }
+
+    if (result.chat) {
+      const m = att.member;
+      const ts = Date.now();
+      const sql = this.ctx.storage.sql;
+      sql.exec(
+        "INSERT INTO chat (ch, uid, name, icon, text, ts) VALUES (?, ?, ?, ?, ?, ?)",
+        result.chat.ch,
+        m.id,
+        m.name,
+        m.icon,
+        result.chat.text,
+        ts
+      );
+      const id = sql.exec("SELECT last_insert_rowid() AS id").one().id;
+      sql.exec("DELETE FROM chat WHERE ts < ?", ts - CHAT_KEEP_MS);
+      this.broadcast({
+        t: "chat",
+        msg: { id, ch: result.chat.ch, uid: m.id, name: m.name, icon: m.icon, text: result.chat.text, ts },
+      });
+    }
+  }
+
+  close(ws) {
+    const att = ws.deserializeAttachment();
+    if (!att || att.replaced) return;
+    ws.serializeAttachment({ ...att, replaced: true });
+    // 同じ人がまだ別の接続で部屋にいるなら「退室」は知らせない
+    const stillHere = this.sockets().some((s) => s.deserializeAttachment().member.id === att.member.id);
+    if (!stillHere) this.broadcast({ t: "leave", id: att.member.id });
+  }
+
+  // プロフィールが変わったら、部屋にいる人の表示も変える
+  updateProfile(userId, name, icon) {
+    for (const ws of this.ctx.getWebSockets(userId)) {
+      const att = ws.deserializeAttachment();
+      if (!att || att.replaced) continue;
+      const member = { ...att.member, name, icon };
+      ws.serializeAttachment({ ...att, member });
+      this.broadcast({ t: "update", member: publicMember(member) });
+    }
+  }
+
+  // アカウント削除などで部屋から出す
+  kick(userId) {
+    for (const ws of this.ctx.getWebSockets(userId)) {
+      const att = ws.deserializeAttachment();
+      if (!att || att.replaced) continue;
+      this.close(ws);
+      try {
+        ws.close(4001, "removed");
+      } catch {}
+    }
+    // その人のチャットも消す
+    this.ctx.storage.sql.exec("DELETE FROM chat WHERE uid = ?", userId);
+    this.broadcast({ t: "purge", uid: userId });
+  }
+
+  isInArea(userId, area) {
+    return this.ctx
+      .getWebSockets(userId)
+      .some((ws) => {
+        const a = ws.deserializeAttachment();
+        return a && !a.replaced && a.member.area === area;
+      });
+  }
+}

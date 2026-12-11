@@ -1,0 +1,211 @@
+// HTTP リクエストの振り分け（サーバー側の入口）。
+// Durable Object の本体は index.js にあり、ここでは env.ACCOUNTS / env.ROOM を通して呼び出す。
+
+import { livekitToken } from "./livekit.js";
+
+const COOKIE = "ym_session";
+const SESSION_DAYS = 30;
+
+function json(data, status = 200, headers = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers },
+  });
+}
+
+function fail(message, status = 400) {
+  return json({ error: message }, status);
+}
+
+function getCookie(request, name) {
+  const header = request.headers.get("cookie") || "";
+  for (const part of header.split(";")) {
+    const [k, ...v] = part.trim().split("=");
+    if (k === name) return decodeURIComponent(v.join("="));
+  }
+  return null;
+}
+
+function sessionCookie(token, url) {
+  const secure = url.protocol === "https:" ? "; Secure" : "";
+  return `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${secure}`;
+}
+
+function clearCookie(url) {
+  const secure = url.protocol === "https:" ? "; Secure" : "";
+  return `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
+}
+
+// ほかのサイトから勝手に送られたリクエストを断る
+function sameOrigin(request, url) {
+  const origin = request.headers.get("origin");
+  return !origin || origin === url.origin;
+}
+
+async function readJson(request) {
+  try {
+    return await request.json();
+  } catch {
+    return null;
+  }
+}
+
+// "data:image/jpeg;base64,..." を { type, bytes } に変える
+function parseDataUrl(dataUrl) {
+  if (typeof dataUrl !== "string") return null;
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+  if (!m) return null;
+  const bin = atob(m[2]);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return { type: m[1], bytes: bytes.buffer };
+}
+
+export function accounts(env) {
+  return env.ACCOUNTS.get(env.ACCOUNTS.idFromName("global"));
+}
+
+export function room(env, kind) {
+  return env.ROOM.get(env.ROOM.idFromName(kind === "demo" ? "demo" : "main"));
+}
+
+export async function currentUser(request, env) {
+  const token = getCookie(request, COOKIE);
+  if (!token) return null;
+  return await accounts(env).getSession(token);
+}
+
+export async function handle(request, env) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  const method = request.method;
+
+  if (method !== "GET" && method !== "HEAD" && !sameOrigin(request, url)) {
+    return fail("このリクエストは受け付けられません", 403);
+  }
+
+  // 画面が最初に読む設定
+  if (path === "/api/config" && method === "GET") {
+    return json({
+      inviteRequired: Boolean(env.INVITE_CODE),
+      voiceEnabled: Boolean(env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET),
+    });
+  }
+
+  if (path === "/api/register" && method === "POST") {
+    const body = await readJson(request);
+    if (!body) return fail("入力を読み取れませんでした");
+    if (env.INVITE_CODE && body.inviteCode !== env.INVITE_CODE) {
+      return fail("招待コードが違います");
+    }
+    const icon = parseDataUrl(body.icon);
+    const result = await accounts(env).register({
+      loginId: body.loginId,
+      password: body.password,
+      name: body.name,
+      icon,
+    });
+    if (result.error) return fail(result.error);
+    return json({ user: result.user }, 200, { "set-cookie": sessionCookie(result.token, url) });
+  }
+
+  if (path === "/api/login" && method === "POST") {
+    const body = await readJson(request);
+    if (!body) return fail("入力を読み取れませんでした");
+    const result = await accounts(env).login({ loginId: body.loginId, password: body.password });
+    if (result.error) return fail(result.error, 401);
+    return json({ user: result.user }, 200, { "set-cookie": sessionCookie(result.token, url) });
+  }
+
+  if (path === "/api/demo" && method === "POST") {
+    const result = await accounts(env).createDemo();
+    return json({ user: result.user }, 200, { "set-cookie": sessionCookie(result.token, url) });
+  }
+
+  if (path === "/api/logout" && method === "POST") {
+    const token = getCookie(request, COOKIE);
+    if (token) await accounts(env).logout(token);
+    return json({ ok: true }, 200, { "set-cookie": clearCookie(url) });
+  }
+
+  // ここから先はログインが必要
+  const user = await currentUser(request, env);
+
+  if (path === "/api/me" && method === "GET") {
+    return json({ user });
+  }
+
+  if (!user) return fail("ログインしてください", 401);
+
+  if (path === "/api/me" && method === "PATCH") {
+    const body = await readJson(request);
+    if (!body) return fail("入力を読み取れませんでした");
+    const changes = {};
+    if (body.name !== undefined) changes.name = body.name;
+    if (body.icon !== undefined) {
+      changes.icon = parseDataUrl(body.icon);
+      if (!changes.icon) return fail("アイコン画像（JPEG・PNG・WebP）を選んでください");
+    }
+    const result = await accounts(env).updateProfile(user.id, changes);
+    if (result.error) return fail(result.error);
+    await room(env, "main").updateProfile(user.id, result.user.name, result.user.icon);
+    return json({ user: result.user });
+  }
+
+  if (path === "/api/me" && method === "DELETE") {
+    await room(env, user.isDemo ? "demo" : "main").kick(user.id);
+    await accounts(env).deleteUser(user.id);
+    return json({ ok: true }, 200, { "set-cookie": clearCookie(url) });
+  }
+
+  if (path === "/api/me/tutorial" && method === "POST") {
+    await accounts(env).setTutorialDone(user.id);
+    return json({ ok: true });
+  }
+
+  const iconMatch = /^\/api\/icon\/([A-Za-z0-9-]+)$/.exec(path);
+  if (iconMatch && method === "GET") {
+    const icon = await accounts(env).getIcon(iconMatch[1]);
+    if (!icon) return new Response("Not found", { status: 404 });
+    return new Response(icon.bytes, {
+      headers: {
+        "content-type": icon.type,
+        // URL に ?v=版 が付くので長くキャッシュしてよい。ログインした人だけが見られるので private
+        "cache-control": "private, max-age=31536000, immutable",
+        "x-content-type-options": "nosniff",
+      },
+    });
+  }
+
+  if (path === "/api/voice-token" && method === "POST") {
+    if (!(env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET)) {
+      return fail("音声はまだ設定されていません", 503);
+    }
+    const kind = user.isDemo ? "demo" : "main";
+    // 談話室にいる人だけに入室券を出す
+    const inLounge = await room(env, kind).isInArea(user.id, "lounge");
+    if (!inLounge) return fail("談話室に入ってから参加してください", 403);
+    const token = await livekitToken({
+      apiKey: env.LIVEKIT_API_KEY,
+      apiSecret: env.LIVEKIT_API_SECRET,
+      room: `yurumana-${kind}-lounge`,
+      identity: user.id,
+      name: user.name,
+    });
+    return json({ url: env.LIVEKIT_URL, token });
+  }
+
+  if (path === "/ws") {
+    if (request.headers.get("upgrade") !== "websocket") return fail("WebSocket で接続してください", 426);
+    if (!sameOrigin(request, url)) return fail("このリクエストは受け付けられません", 403);
+    const kind = user.isDemo ? "demo" : "main";
+    const headers = new Headers(request.headers);
+    headers.set("x-user-id", user.id);
+    headers.set("x-user-name", encodeURIComponent(user.name));
+    headers.set("x-user-icon", user.icon);
+    headers.set("x-room-kind", kind);
+    return room(env, kind).fetch(new Request(request.url, { headers }));
+  }
+
+  return fail("見つかりません", 404);
+}

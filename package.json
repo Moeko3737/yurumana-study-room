@@ -1,0 +1,15 @@
+{
+  "name": "yurumana-study-room",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "ゆるまな自習室：知っている人の気配を感じながら、それぞれ好きなことができるオンライン自習室",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
