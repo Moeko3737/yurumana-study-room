@@ -551,3 +551,5 @@ img { display: block; }
 
 .chat-sound { width: 34px; height: 34px; font-size: 16px; }
 .chat-sound[aria-pressed="false"] { opacity: .6; }
+.btn-stand.is-pulse { animation: standPulse .9s ease 2; }
+@keyframes standPulse { 50% { box-shadow: 0 0 0 6px rgba(127, 163, 107, .45); background: #d6e6c6; } }

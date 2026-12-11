@@ -408,9 +408,13 @@ export class RoomView {
       e.preventDefault();
       // 座っているあいだは矢印キーで動かない（うっかり席を立たないように）
       if (this.members.get(this.me.id)?.seat) {
-        if (!this.seatKeyHinted) {
-          this.seatKeyHinted = true;
+        // 押すたびに案内して、「席を立つ」ボタンを光らせる（押しっぱなしの連続入力では出し直さない）
+        if (!e.repeat) {
           toast("座っているあいだは動きません。下の「席を立つ」から立てます");
+          const stand = $('#seat-bar [data-act="stand"]');
+          stand.classList.remove("is-pulse");
+          void stand.offsetWidth;
+          stand.classList.add("is-pulse");
         }
         return;
       }
