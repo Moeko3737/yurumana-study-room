@@ -5,6 +5,7 @@ import { Voice } from "./voice.js";
 import { api, toast } from "./util.js";
 import { occurrences, tokyoDate, hhmm, dayLabel } from "./live.js";
 import { findPath, isFree, crossesWall } from "./walls.js";
+import { soundSetting, setSoundSetting, unlockAudio, chime } from "./notify.js";
 
 const SIT_SNAP = 24; // 椅子にこれだけ近づいて止まったら座る
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -758,6 +759,16 @@ export class RoomView {
 
     this.on($("#chat-toggle"), "click", () => this.setChatOpen(this.app.classList.contains("chat-closed")));
     this.on($(".chat-close"), "click", () => this.setChatOpen(false));
+    this.on($(".chat-sound"), "click", () => this.setSound(soundSetting() !== "on"));
+    this.on($("#sound-dialog"), "close", () => {
+      const v = $("#sound-dialog").returnValue;
+      this.setSound(v === "on", v !== "on");
+    });
+    // 通知音がオンなら、最初の操作で音を出せるよう準備する
+    const unlock = () => soundSetting() === "on" && unlockAudio();
+    this.on(window, "pointerdown", unlock);
+    this.on(window, "keydown", unlock);
+    this.renderSoundBtn();
 
     for (const tab of document.querySelectorAll(".chat-tabs .tab")) {
       this.on(tab, "click", () => {
@@ -777,6 +788,10 @@ export class RoomView {
       this.send({ t: "chat", ch, text });
       ta.value = "";
       ta.style.height = "";
+      if (soundSetting() === null && !this.soundAsked) {
+        this.soundAsked = true;
+        setTimeout(() => $("#sound-dialog").showModal(), 300);
+      }
     };
     this.on(form, "submit", (e) => {
       e.preventDefault();
@@ -792,6 +807,26 @@ export class RoomView {
       ta.style.height = "";
       ta.style.height = `${Math.min(120, ta.scrollHeight)}px`;
     });
+  }
+
+  setSound(on, quiet = false) {
+    setSoundSetting(on ? "on" : "off");
+    if (on) {
+      unlockAudio();
+      setTimeout(chime, 60); // どんな音か1回鳴らす
+      toast("🔔 新着チャットの通知音をオンにしました");
+    } else if (!quiet) {
+      toast("🔕 通知音をオフにしました");
+    }
+    this.renderSoundBtn();
+  }
+
+  renderSoundBtn() {
+    const b = $(".chat-sound");
+    const on = soundSetting() === "on";
+    b.textContent = on ? "🔔" : "🔕";
+    b.setAttribute("aria-pressed", String(on));
+    b.setAttribute("aria-label", on ? "通知音：オン（押すとオフ）" : "通知音：オフ（押すとオン）");
   }
 
   setChatOpen(open) {
@@ -879,6 +914,10 @@ export class RoomView {
     const chatOpen = !this.app.classList.contains("chat-closed");
     if (visible) this.renderChat();
     const relevant = m.ch === "all" || m.ch === this.myArea;
+    if (relevant && m.uid !== this.me.id && soundSetting() === "on" && Date.now() - (this.lastChime || 0) > 2500) {
+      this.lastChime = Date.now();
+      chime();
+    }
     if (relevant && m.uid !== this.me.id && (!chatOpen || !visible)) {
       this.unread++;
       this.renderUnread();
@@ -1016,6 +1055,11 @@ export class RoomView {
   }
 
   renderDock() {
+    // 下からシートが出ているときは、お知らせをシートの上に出す（スマホ）
+    document.body.classList.toggle(
+      "sheet-open",
+      this.app.classList.contains("people-open") || !this.app.classList.contains("chat-closed")
+    );
     const dock = $("#dock");
     if (!dock) return;
     const btn = (k) => dock.querySelector(`[data-dock="${k}"]`);

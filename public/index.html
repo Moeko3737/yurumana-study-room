@@ -87,6 +87,7 @@
             <button class="tab is-active" data-ch="all" type="button">全体</button>
             <button class="tab" data-ch="area" type="button">このエリア</button>
           </div>
+          <button class="icon-btn chat-sound" type="button" aria-pressed="false" title="新着チャットの通知音">🔕</button>
           <button class="icon-btn chat-close" type="button" aria-label="チャットを閉じる">✕</button>
         </div>
         <ol class="chat-log" aria-live="polite"></ol>
@@ -132,6 +133,18 @@
       <p class="hint">「見る」を押すと、同じ授業を見る人がわかります。始まる10分前にお知らせします。</p>
       <ol class="schedule-list"></ol>
       <div class="dialog-actions"><button class="btn btn-ghost" value="close" type="submit">閉じる</button></div>
+    </form>
+  </dialog>
+
+  <!-- 通知音（初めてチャットを書いたときだけ聞く） -->
+  <dialog id="sound-dialog" class="dialog">
+    <form method="dialog" class="form">
+      <h2 class="dialog-title">🔔 新しいチャットを音でお知らせしますか？</h2>
+      <p class="hint">ほかの人が全体チャットや今いるエリアのチャットに書くと「ぽろん♪」と鳴ります。あとからチャット欄の🔔でいつでも切り替えられます。</p>
+      <div class="dialog-actions">
+        <button class="btn btn-ghost" value="off" type="submit">オフのまま</button>
+        <button class="btn btn-primary" value="on" type="submit">オンにする</button>
+      </div>
     </form>
   </dialog>
 

@@ -535,6 +535,7 @@ img { display: block; }
   .seat-bar { bottom: 12px; }
   /* お知らせは下のツールバーの上に出す（上の案内と重ならないように） */
   .toast { top: auto; bottom: calc(var(--dock-h) + 16px + env(safe-area-inset-bottom)); border-radius: 16px; text-align: center; }
+  body.sheet-open .toast { bottom: calc(62% + var(--dock-h) + 12px); }
 }
 
 /* ---------- ログアウト ---------- */
@@ -547,3 +548,6 @@ img { display: block; }
 @media (max-width: 760px) {
   .logout-btn { padding: 5px 10px; font-size: 12px; }
 }
+
+.chat-sound { width: 34px; height: 34px; font-size: 16px; }
+.chat-sound[aria-pressed="false"] { opacity: .6; }
