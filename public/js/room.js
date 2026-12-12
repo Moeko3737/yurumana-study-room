@@ -863,7 +863,7 @@ export class RoomView {
 
   pomoBox() {
     const box = h("div", "pomo-box");
-    box.append(h("span", "pomo-label"), h("b", "pomo-time pomo-big"), h("span", "pomo-hint", "毎時00分と30分に集中スタート。切り替わるとベルが鳴ります"));
+    box.append(h("span", "pomo-label"), h("b", "pomo-time pomo-big"));
     box.append(this.bgmBox());
     queueMicrotask(() => this.tickPomo());
     return box;

@@ -808,3 +808,14 @@ img { display: block; }
   .top-actions { gap: 2px; }
   .brand .beta { margin-left: 3px; padding: 0 5px; font-size: 10px; }
 }
+
+/* PC：エリア案内の高さを固定して、エリアを移るたびに部屋の大きさが変わってチカチカしないように。
+   エリア名と説明は1つの流れで書き、その下にエリアごとの操作（時間割・タイマー・BGMなど）を1行で */
+@media (min-width: 761px) {
+  .area-banner { height: 86px; box-sizing: border-box; overflow-y: auto; flex: none; }
+  .area-banner .banner-title { display: inline; margin-right: 10px; }
+  .area-banner .note { display: inline; margin-top: 0; color: var(--sub); }
+  .area-banner .voice, .area-banner .pomo-box { margin-top: 6px; flex-wrap: nowrap; }
+  .area-banner .bgm { flex-basis: auto; flex-wrap: nowrap; margin-left: 8px; }
+}
+.tutorial-card [data-act="next"] { min-width: 104px; } /* 「つぎへ」「はじめる」で幅が変わらないように */

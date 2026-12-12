@@ -21,7 +21,7 @@ const PC_STEPS = [
     target: ".seat:not(.is-taken)",
     pad: 10,
     title: "ブースや席に座る",
-    body: "椅子まで歩くと、そのまま座れます（椅子をクリックしてもOK）。メインは🎧オンデマンド授業エリアの個別ブース。座っているあいだは矢印キーでは動かず、画面下の「席を立つ」で立ちます。",
+    body: "椅子まで歩くと、そのまま座れます（椅子をクリックしてもOK）。🎧オンデマンド授業エリアには、1人ずつの個別ブースがあります。座っているあいだは矢印キーでは動かず、画面下の「席を立つ」で立ちます。",
   },
   {
     target: "#me-avatar .avatar-body",
@@ -60,7 +60,7 @@ const PHONE_STEPS = [
     target: ".seat:not(.is-taken)",
     pad: 10,
     title: "椅子をタップして座る",
-    body: "椅子をタップすると、歩いていって座ります。メインは🎧オンデマンド授業エリアの個別ブース。座ると「何を見ますか？」と聞かれます（空欄でもOK）。立つときは「席を立つ」から。",
+    body: "椅子をタップすると、歩いていって座ります。🎧オンデマンド授業エリアには、1人ずつの個別ブースがあります。座ると「何を見ますか？」と聞かれます（空欄でもOK）。立つときは「席を立つ」から。",
   },
   {
     target: "#dock",
@@ -173,8 +173,7 @@ export class Tutorial {
         height: `${r.height + pad * 2}px`,
         borderRadius: pad >= 10 ? "50%" : "18px",
       });
-      // 光らせる場所が画面の下半分なら、説明カードは上に出す
-      this.card.classList.toggle("at-top", r.top + r.height / 2 > window.innerHeight * 0.55);
+      // 説明カードはいつも同じ場所（画面の下のほう）に出す。「つぎへ」を押す場所が動かないように
     } else {
       // 光らせる場所がないときは、画面全体を暗くするだけ
       Object.assign(this.ring.style, {
@@ -184,7 +183,6 @@ export class Tutorial {
         height: "0px",
         borderRadius: "50%",
       });
-      this.card.classList.remove("at-top");
     }
   }
 
