@@ -5,6 +5,7 @@ import { RoomView } from "./room.js";
 import { Tutorial } from "./tutorial.js";
 import { api, toast } from "./util.js";
 import { loadStats, todayBlock, share } from "./stats.js";
+import { wireSlackLinks } from "./contact.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -367,4 +368,5 @@ initAuth();
 initGoogleSignup();
 initProfile();
 initLogout();
+wireSlackLinks();
 boot();

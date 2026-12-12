@@ -150,3 +150,7 @@ npx wrangler secret put INVITE_CODE
 
 - 企画・体験設計：えぐちもえこ
 - 実装：Claude（Anthropic）。使用したAIと利用箇所は [AI_USAGE.md](AI_USAGE.md) にまとめています。
+
+## お問い合わせ
+
+運営：もえこ（[Slack DM](https://zen-student.slack.com/team/U08G31WDFQD) ／ ZEN大学の学生用 Slack に入っている方が開けます）
