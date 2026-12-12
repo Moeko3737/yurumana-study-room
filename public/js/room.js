@@ -53,8 +53,7 @@ export class RoomView {
     this.chatTab = "all";
     this.unread = 0;
     this.myArea = null;
-    this.pomo = null; // ポモドーロの共有タイマー { started, by }
-    this.pomoIndex = null;
+    this.pomoSlot = null; // ポモドーロの今のコマ（切り替わりを見つける）
     this.keys = new Set();
     this.lastLocalMove = 0;
     this.walkToken = 0;
@@ -162,6 +161,7 @@ export class RoomView {
     clock.append(h("span", "pomo-clock-label"), h("span", "pomo-clock-time pomo-time"));
     Object.assign(clock.style, { left: "555px", top: "515px" });
     room.append(clock);
+    this.startPomo();
 
     // 椅子は絵の上に重ねた、押せる透明のボタン
     for (const s of SEATS) {
@@ -303,7 +303,6 @@ export class RoomView {
         for (const m of data.members) this.upsert(m, true);
         this.chats = data.chat || {};
         this.attend = data.attend || {};
-        this.setPomo(data.pomo || null);
         this.renderChat();
         this.renderPeople();
         this.renderSeats();
@@ -360,9 +359,6 @@ export class RoomView {
         if (this.myArea === "live") this.renderBanner();
         break;
       }
-      case "pomo":
-        this.setPomo(data.pomo || null, data);
-        break;
       case "error": {
         toast(data.message);
         // 席に座れなかったときなどは、サーバーの状態に戻す
@@ -781,24 +777,10 @@ export class RoomView {
   }
 
   // ---------- ポモドーロ ----------
-  setPomo(pomo, data = null) {
-    const was = this.pomo;
-    this.pomo = pomo;
-    this.pomoIndex = pomo ? pomoPhase(pomo.started).index : null;
-    this.pomoStopArmed = false;
+  startPomo() {
     clearInterval(this.pomoTimer);
-    if (pomo) this.pomoTimer = setInterval(() => this.tickPomo(), 1000);
-    const here = this.myArea === "pomodoro";
-    if (data && here) {
-      if (data.event === "start" && !was) {
-        toast(`🍅 ${pomo.by}さんがタイマーを始めました。まずは25分、集中！`, 4500);
-        this.bell();
-      } else if (data.event === "stop") {
-        toast(`⏹ ${data.by}さんがタイマーを止めました`);
-      }
-    }
+    this.pomoTimer = setInterval(() => this.tickPomo(), 1000);
     this.tickPomo();
-    if (here) this.renderBanner();
   }
 
   bell() {
@@ -808,73 +790,26 @@ export class RoomView {
   }
 
   tickPomo() {
-    const clock = $(".pomo-clock");
-    if (!this.pomo) {
-      if (clock) clock.hidden = true;
-      return;
-    }
-    const p = pomoPhase(this.pomo.started);
+    const p = pomoPhase();
     // 集中と休憩が切り替わったら、エリアにいる人に知らせる
-    if (p.index !== this.pomoIndex) {
-      this.pomoIndex = p.index;
-      if (this.myArea === "pomodoro") {
-        this.bell();
-        toast(
-          p.kind === "focus"
-            ? `🍅 集中タイム（${p.round}/4）。25分がんばろう！`
-            : p.long
-              ? "🎉 4回おつかれさま！15分ゆっくり休憩しましょう"
-              : "☕ 休憩タイム。5分ひと息つきましょう",
-          5000
-        );
-        this.renderBanner();
-      }
+    if (this.pomoSlot !== null && (p.slot !== this.pomoSlot.slot || p.kind !== this.pomoSlot.kind) && this.myArea === "pomodoro") {
+      this.bell();
+      toast(p.kind === "focus" ? "🍅 集中タイム。25分がんばろう！" : "☕ 休憩タイム。5分ひと息つきましょう", 5000);
     }
-    const label = p.kind === "focus" ? `集中 ${p.round}/4` : "休憩";
+    this.pomoSlot = { slot: p.slot, kind: p.kind };
     for (const el of document.querySelectorAll(".pomo-time")) el.textContent = mmss(p.remain);
-    for (const el of document.querySelectorAll(".pomo-label")) el.textContent = p.kind === "focus" ? `🍅 集中タイム ${p.round}/4` : p.long ? "🎉 長めの休憩" : "☕ 休憩タイム";
+    for (const el of document.querySelectorAll(".pomo-label")) el.textContent = p.kind === "focus" ? "🍅 集中タイム" : "☕ 休憩タイム";
+    const clock = $(".pomo-clock");
     if (clock) {
-      clock.hidden = false;
       clock.classList.toggle("is-break", p.kind === "break");
       clock.style.setProperty("--done", `${Math.round((1 - p.remain / p.total) * 360)}deg`);
-      $(".pomo-clock-label", clock).textContent = label;
+      $(".pomo-clock-label", clock).textContent = p.kind === "focus" ? "集中" : "休憩";
     }
   }
 
   pomoBox() {
     const box = h("div", "pomo-box");
-    if (this.pomo) {
-      box.append(h("span", "pomo-label"), h("b", "pomo-time pomo-big"));
-      if (!this.guest) {
-        const b = h("button", "btn btn-small", this.pomoStopArmed ? "もう一度押すと、みんなのタイマーが止まります" : "⏹ 止める");
-        b.type = "button";
-        b.onclick = () => {
-          if (!this.pomoStopArmed) {
-            this.pomoStopArmed = true;
-            this.renderBanner();
-            setTimeout(() => {
-              if (this.pomoStopArmed) {
-                this.pomoStopArmed = false;
-                this.renderBanner();
-              }
-            }, 4000);
-            return;
-          }
-          this.send({ t: "pomo", op: "stop" });
-        };
-        box.append(b);
-      }
-    } else if (this.guest) {
-      box.append(h("span", "pomo-hint", "🍅 タイマーを始めるには、ログインが必要です"));
-    } else {
-      const b = h("button", "btn btn-small btn-primary", "▶ 25分集中をはじめる");
-      b.type = "button";
-      b.onclick = () => {
-        unlockAudio();
-        this.send({ t: "pomo", op: "start" });
-      };
-      box.append(b, h("span", "pomo-hint", "エリアのみんなで同じタイマーを使います"));
-    }
+    box.append(h("span", "pomo-label"), h("b", "pomo-time pomo-big"), h("span", "pomo-hint", "毎時00分と30分に集中スタート。切り替わるとベルが鳴ります"));
     queueMicrotask(() => this.tickPomo());
     return box;
   }
