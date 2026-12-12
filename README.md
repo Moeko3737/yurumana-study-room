@@ -120,7 +120,7 @@ npx wrangler secret put LIVEKIT_API_SECRET
 2. 「クライアント」で「ウェブ アプリケーション」のクライアントを作り、承認済みのリダイレクト URI に次を入れる
    - `https://<公開したURL>/api/auth/google/callback`
    - （ローカルで試すなら）`http://localhost:8787/api/auth/google/callback`
-3. 「対象」でアプリを「本番環境」に公開する（使うのは `openid` だけなので、審査はいりません）
+3. 「ブランディング」で、アプリのホームページに公開した URL、プライバシーポリシーに `https://<公開したURL>/privacy.html`、承認済みドメインに `<サブドメイン>.workers.dev` を入れる。そのあと「対象」でアプリを「本番環境」に公開する（使うのは `openid` だけなので、審査はいりません）
 4. 表示されたクライアント ID とシークレットを登録する
 
 ```bash
