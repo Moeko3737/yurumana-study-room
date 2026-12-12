@@ -6,6 +6,7 @@ import { api, toast } from "./util.js";
 import { occurrences, tokyoDate, hhmm, dayLabel } from "./live.js";
 import { findPath, isFree, crossesWall } from "./walls.js";
 import { soundSetting, setSoundSetting, unlockAudio, chime } from "./notify.js";
+import { pomoPhase, mmss } from "./pomodoro.js";
 import { loadStats, renderStats, share, fmt } from "./stats.js";
 
 const IDLE_ASK_MS = 2 * 60 * 60 * 1000; // 座ったまま2時間なにも触らなかったら「まだいる？」
@@ -52,6 +53,8 @@ export class RoomView {
     this.chatTab = "all";
     this.unread = 0;
     this.myArea = null;
+    this.pomo = null; // ポモドーロの共有タイマー { started, by }
+    this.pomoIndex = null;
     this.keys = new Set();
     this.lastLocalMove = 0;
     this.walkToken = 0;
@@ -74,6 +77,7 @@ export class RoomView {
       },
       onSpeakers: (ids) => {
         this.speakers = new Set(ids);
+        $(".call-mic")?.classList.toggle("is-speaking", this.speakers.has(this.me.id) && this.voice.micOn);
         for (const [id, el] of this.avatars) el.classList.toggle("is-speaking", this.speakers.has(id));
       },
     });
@@ -96,10 +100,12 @@ export class RoomView {
   }
 
   destroy() {
+    document.body.classList.remove("has-call");
     this.destroyed = true;
     this.cleanups.forEach((f) => f());
     clearInterval(this.pingTimer);
     clearInterval(this.liveTimer);
+    clearInterval(this.pomoTimer);
     clearInterval(this.idleTimer);
     clearTimeout(this.idleStandTimer);
     clearTimeout(this.retryTimer);
@@ -149,6 +155,13 @@ export class RoomView {
     board.title = "ライブ授業の時間割";
     Object.assign(board.style, { left: "872px", top: "418px" });
     room.append(board);
+
+    // ポモドーロの丸テーブルの上に出すタイマー（動いているときだけ見える）
+    const clock = h("div", "pomo-clock");
+    clock.setAttribute("aria-hidden", "true");
+    clock.append(h("span", "pomo-clock-label"), h("span", "pomo-clock-time pomo-time"));
+    Object.assign(clock.style, { left: "555px", top: "515px" });
+    room.append(clock);
 
     // 椅子は絵の上に重ねた、押せる透明のボタン
     for (const s of SEATS) {
@@ -290,6 +303,7 @@ export class RoomView {
         for (const m of data.members) this.upsert(m, true);
         this.chats = data.chat || {};
         this.attend = data.attend || {};
+        this.setPomo(data.pomo || null);
         this.renderChat();
         this.renderPeople();
         this.renderSeats();
@@ -346,6 +360,9 @@ export class RoomView {
         if (this.myArea === "live") this.renderBanner();
         break;
       }
+      case "pomo":
+        this.setPomo(data.pomo || null, data);
+        break;
       case "error": {
         toast(data.message);
         // 席に座れなかったときなどは、サーバーの状態に戻す
@@ -434,6 +451,14 @@ export class RoomView {
       return a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable);
     };
     const dirs = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+    // 談話室では M キーでマイクを切り替える（通話アプリと同じ）
+    this.on(window, "keydown", (e) => {
+      if ((e.key !== "m" && e.key !== "M") || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isTyping() || document.querySelector("dialog[open]") || !$("#tutorial").hidden) return;
+      if (this.myArea !== "lounge" || this.guest || this.voiceState !== "on") return;
+      e.preventDefault();
+      this.toggleMic().then(() => toast(this.voice.micOn ? "🎙 マイクON" : "🔇 マイクOFF", 1200));
+    });
     this.on(window, "keydown", (e) => {
       if (!dirs[e.key] || isTyping() || document.querySelector("dialog[open]")) return;
       if (!$("#tutorial").hidden) return;
@@ -721,6 +746,7 @@ export class RoomView {
     );
 
     if (this.myArea === "live") el.append(this.liveBox());
+    if (this.myArea === "pomodoro") el.append(this.pomoBox());
 
     if (this.myArea === "lounge") {
       const box = h("div", "voice");
@@ -748,18 +774,109 @@ export class RoomView {
           b.onclick = () => this.voice.join();
           box.append(b);
         }
-        if (s === "on") {
-          const on = this.voice.micOn;
-          const b = h("button", `btn btn-small mic-btn ${on ? "is-on" : ""}`, on ? "🎙 マイクON（押すとOFF）" : "🎙 マイクをオンにする");
-          b.onclick = () => {
-            b.disabled = true;
-            this.toggleMic();
-          };
-          box.append(b);
-        }
+        if (s === "on") box.append(h("span", "voice-state", MOBILE.matches ? "マイクは右下の大きいボタンで切り替えます" : "マイクは右下の大きいボタンで切り替えます（Mキーでも）"));
       }
       el.append(box);
     }
+  }
+
+  // ---------- ポモドーロ ----------
+  setPomo(pomo, data = null) {
+    const was = this.pomo;
+    this.pomo = pomo;
+    this.pomoIndex = pomo ? pomoPhase(pomo.started).index : null;
+    this.pomoStopArmed = false;
+    clearInterval(this.pomoTimer);
+    if (pomo) this.pomoTimer = setInterval(() => this.tickPomo(), 1000);
+    const here = this.myArea === "pomodoro";
+    if (data && here) {
+      if (data.event === "start" && !was) {
+        toast(`🍅 ${pomo.by}さんがタイマーを始めました。まずは25分、集中！`, 4500);
+        this.bell();
+      } else if (data.event === "stop") {
+        toast(`⏹ ${data.by}さんがタイマーを止めました`);
+      }
+    }
+    this.tickPomo();
+    if (here) this.renderBanner();
+  }
+
+  bell() {
+    if (soundSetting() === "off") return;
+    chime();
+    setTimeout(chime, 450);
+  }
+
+  tickPomo() {
+    const clock = $(".pomo-clock");
+    if (!this.pomo) {
+      if (clock) clock.hidden = true;
+      return;
+    }
+    const p = pomoPhase(this.pomo.started);
+    // 集中と休憩が切り替わったら、エリアにいる人に知らせる
+    if (p.index !== this.pomoIndex) {
+      this.pomoIndex = p.index;
+      if (this.myArea === "pomodoro") {
+        this.bell();
+        toast(
+          p.kind === "focus"
+            ? `🍅 集中タイム（${p.round}/4）。25分がんばろう！`
+            : p.long
+              ? "🎉 4回おつかれさま！15分ゆっくり休憩しましょう"
+              : "☕ 休憩タイム。5分ひと息つきましょう",
+          5000
+        );
+        this.renderBanner();
+      }
+    }
+    const label = p.kind === "focus" ? `集中 ${p.round}/4` : "休憩";
+    for (const el of document.querySelectorAll(".pomo-time")) el.textContent = mmss(p.remain);
+    for (const el of document.querySelectorAll(".pomo-label")) el.textContent = p.kind === "focus" ? `🍅 集中タイム ${p.round}/4` : p.long ? "🎉 長めの休憩" : "☕ 休憩タイム";
+    if (clock) {
+      clock.hidden = false;
+      clock.classList.toggle("is-break", p.kind === "break");
+      clock.style.setProperty("--done", `${Math.round((1 - p.remain / p.total) * 360)}deg`);
+      $(".pomo-clock-label", clock).textContent = label;
+    }
+  }
+
+  pomoBox() {
+    const box = h("div", "pomo-box");
+    if (this.pomo) {
+      box.append(h("span", "pomo-label"), h("b", "pomo-time pomo-big"));
+      if (!this.guest) {
+        const b = h("button", "btn btn-small", this.pomoStopArmed ? "もう一度押すと、みんなのタイマーが止まります" : "⏹ 止める");
+        b.type = "button";
+        b.onclick = () => {
+          if (!this.pomoStopArmed) {
+            this.pomoStopArmed = true;
+            this.renderBanner();
+            setTimeout(() => {
+              if (this.pomoStopArmed) {
+                this.pomoStopArmed = false;
+                this.renderBanner();
+              }
+            }, 4000);
+            return;
+          }
+          this.send({ t: "pomo", op: "stop" });
+        };
+        box.append(b);
+      }
+    } else if (this.guest) {
+      box.append(h("span", "pomo-hint", "🍅 タイマーを始めるには、ログインが必要です"));
+    } else {
+      const b = h("button", "btn btn-small btn-primary", "▶ 25分集中をはじめる");
+      b.type = "button";
+      b.onclick = () => {
+        unlockAudio();
+        this.send({ t: "pomo", op: "start" });
+      };
+      box.append(b, h("span", "pomo-hint", "エリアのみんなで同じタイマーを使います"));
+    }
+    queueMicrotask(() => this.tickPomo());
+    return box;
   }
 
   // ---------- 参加者一覧 ----------
@@ -818,7 +935,7 @@ export class RoomView {
       this.setSound(v === "on", v !== "on");
     });
     // 通知音がオンなら、最初の操作で音を出せるよう準備する
-    const unlock = () => soundSetting() === "on" && unlockAudio();
+    const unlock = () => soundSetting() !== "off" && unlockAudio(); // ポモドーロのベルにも使う
     this.on(window, "pointerdown", unlock);
     this.on(window, "keydown", unlock);
     this.renderSoundBtn();
@@ -1136,7 +1253,45 @@ export class RoomView {
     this.renderDock();
   }
 
+  // ---------- 談話室の大きいマイクボタン（通話アプリのように） ----------
+  renderCall() {
+    const bar = $("#call-bar");
+    if (!bar) return;
+    const show = this.myArea === "lounge" && (this.guest || this.config.voiceEnabled);
+    bar.hidden = !show;
+    bar.parentElement.classList.toggle("has-call", show);
+    document.body.classList.toggle("has-call", show);
+    if (!show) return bar.replaceChildren();
+    const s = this.guest ? "guest" : this.voiceState;
+    const on = s === "on" && this.voice.micOn;
+    const inLounge = [...this.members.values()].filter((m) => m.area === "lounge").length;
+
+    const btn = h("button", `call-mic ${on ? "is-on" : "is-off"} ${this.speakers.has(this.me.id) && on ? "is-speaking" : ""}`);
+    btn.type = "button";
+    btn.append(h("span", "call-mic-icon", "🎙"));
+    let label = on ? "マイクON" : "マイクOFF";
+    let sub = on ? "押すとミュート" : "押すと話せます";
+    if (s === "connecting") [label, sub] = ["つないでいます…", "少し待ってね"];
+    if (s === "blocked") [label, sub] = ["音声が止まっています", "押すと聞こえます"];
+    if (s === "error" || s === "off") [label, sub] = ["つながっていません", "押すとつなぎ直します"];
+    if (s === "guest") [label, sub] = ["通話はログインした人だけ", "ゲストさんは使えません"];
+    btn.disabled = s === "connecting" || s === "guest";
+    btn.setAttribute("aria-pressed", String(on));
+    btn.setAttribute("aria-label", `${label}。${sub}`);
+    btn.title = s === "on" ? "Mキーでも切り替えられます" : "";
+    btn.onclick = () => {
+      if (s === "blocked") return this.voice.resume();
+      if (s === "error" || s === "off") return this.voice.join();
+      btn.disabled = true;
+      this.toggleMic();
+    };
+    const text = h("div", "call-text");
+    text.append(h("b", "call-label", label), h("span", "call-sub", sub), h("span", "call-count", `☕ 談話室 ${inLounge}人`));
+    bar.replaceChildren(btn, text);
+  }
+
   renderDock() {
+    this.renderCall();
     // 下からシートが出ているときは、お知らせをシートの上に出す（スマホ）
     document.body.classList.toggle(
       "sheet-open",

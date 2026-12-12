@@ -508,3 +508,56 @@ test("ゲスト：同じ部屋に入って歩いたり座ったりできるが�
   assert.equal(g.sent.filter((m) => m.t === "chat").length, before);
   assert.equal(a.last("chat").msg.text, "またね");
 });
+
+test("ポモドーロ：エリアの中で始めるとみんなに届き、全員が出たら止まる。切断のときは2分待つ", async () => {
+  const { pomoPhase } = await import("../public/js/pomodoro.js");
+  const ctx = fakeRoomCtx();
+  const room = new RoomCore(ctx);
+  const a = new FakeSocket();
+  const b = new FakeSocket();
+  room.accept(a, alice);
+  room.accept(b, bob);
+  room.message(a, JSON.stringify({ t: "pomo", op: "start" }));
+  assert.match(a.last("error").message, /ポモドーロエリア/); // 通路からは始められない
+
+  // ポモドーロエリアへ歩く（入口は上の辺 x=555）
+  for (const [x, y] of [[555, 395], [555, 440]]) room.message(a, JSON.stringify({ t: "move", x, y }));
+  assert.equal(room.members().find((m) => m.id === "u-alice").area, "pomodoro");
+  room.message(a, JSON.stringify({ t: "pomo", op: "start" }));
+  const started = b.last("pomo").pomo.started;
+  assert.equal(b.last("pomo").pomo.by, "ありす");
+  assert.equal(b.last("pomo").event, "start");
+
+  // 後から来た人にも welcome で届く
+  const c = new FakeSocket();
+  room.accept(c, guest);
+  assert.equal(c.sent[0].pomo.started, started);
+  room.message(c, JSON.stringify({ t: "pomo", op: "stop" }));
+  assert.match(c.last("error").message, /ログインすると/);
+
+  // 切断しても、2分以内なら止まらない
+  room.close(a);
+  assert.ok(room.pomoState());
+  assert.ok(room.pomoState(Date.now() + 60 * 1000));
+  assert.equal(room.pomoState(Date.now() + 3 * 60 * 1000), null);
+  assert.equal(b.last("pomo").pomo, null);
+
+  // 歩いて出たら、すぐ止まる
+  const a2 = new FakeSocket();
+  room.accept(a2, alice);
+  for (const [x, y] of [[555, 395], [555, 440]]) room.message(a2, JSON.stringify({ t: "move", x, y }));
+  room.message(a2, JSON.stringify({ t: "pomo", op: "start" }));
+  assert.ok(room.pomoState());
+  room.message(a2, JSON.stringify({ t: "move", x: 555, y: 380 }));
+  assert.equal(room.pomoState(), null);
+  assert.equal(b.last("pomo").event, "empty");
+
+  // 時間の区切り
+  const MIN = 60 * 1000;
+  assert.deepEqual([pomoPhase(0, 0).kind, pomoPhase(0, 0).round, pomoPhase(0, 0).remain], ["focus", 1, 1500]);
+  assert.equal(pomoPhase(0, 25 * MIN).kind, "break");
+  assert.equal(pomoPhase(0, 30 * MIN).round, 2);
+  assert.equal(pomoPhase(0, 115 * MIN).long, true);
+  assert.equal(pomoPhase(0, 115 * MIN).remain, 900);
+  assert.equal(pomoPhase(0, 130 * MIN).index, 0); // 最初に戻る
+});

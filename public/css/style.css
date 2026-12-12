@@ -658,3 +658,66 @@ img { display: block; }
 .schedule-theme { font-size: 12px; font-weight: 700; color: var(--accent-dark); margin-top: 2px; }
 .schedule-sub a { color: var(--accent-dark); }
 .auth-foot { margin: 4px 0 0; text-align: center; font-size: 12px; } .auth-foot a { color: var(--sub); }
+
+/* ---------- ポモドーロ ---------- */
+.pomo-clock {
+  --done: 0deg;
+  position: absolute; width: 84px; height: 84px; transform: translate(-50%, -50%);
+  border-radius: 50%; z-index: 1; pointer-events: none;
+  display: grid; place-content: center; text-align: center;
+  background:
+    radial-gradient(circle, var(--paper) 0 33px, transparent 34px),
+    conic-gradient(#e88b7c var(--done), #f6d9d2 0);
+  box-shadow: 0 3px 10px rgba(70, 44, 22, .25);
+}
+.pomo-clock.is-break { background: radial-gradient(circle, var(--paper) 0 33px, transparent 34px), conic-gradient(#7fa36b var(--done), #dfe9d3 0); }
+.pomo-clock[hidden] { display: none; }
+.pomo-clock-label { font-size: 10px; font-weight: 700; color: var(--sub); line-height: 1.2; }
+.pomo-clock-time { font-size: 19px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.area-banner .pomo-box { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pomo-big { font-size: 18px; font-variant-numeric: tabular-nums; }
+.pomo-hint { font-size: 12px; color: var(--sub); }
+
+/* ---------- 談話室の大きいマイクボタン ---------- */
+.call-bar {
+  position: absolute; right: 16px; bottom: 14px; z-index: 4;
+  display: flex; align-items: center; gap: 12px;
+  background: rgba(255, 250, 242, .97); border-radius: 999px;
+  padding: 8px 18px 8px 8px; box-shadow: var(--shadow);
+}
+.call-bar[hidden] { display: none; }
+.call-mic {
+  position: relative; flex: none; width: 64px; height: 64px; border-radius: 50%;
+  border: none; cursor: pointer; font-size: 28px; display: grid; place-items: center;
+  transition: transform .12s ease, background .2s ease, box-shadow .2s ease;
+}
+.call-mic:active:not(:disabled) { transform: scale(.94); }
+.call-mic:disabled { cursor: default; opacity: .55; }
+.call-mic.is-off { background: #f1ddd8; box-shadow: 0 4px 0 #d8b8af; }
+.call-mic.is-on { background: var(--green); box-shadow: 0 4px 0 #4f7a4c; }
+.call-mic:focus-visible { outline: 3px solid rgba(127, 163, 107, .8); outline-offset: 3px; }
+/* OFF のときはマイクに斜め線 */
+.call-mic.is-off::after {
+  content: ""; position: absolute; width: 44px; height: 4px; border-radius: 2px;
+  background: #c8574a; transform: rotate(-45deg); box-shadow: 0 0 0 2px #f1ddd8;
+}
+.call-mic.is-speaking { box-shadow: 0 4px 0 #4f7a4c, 0 0 0 6px rgba(127, 163, 107, .45); }
+.call-text { display: grid; line-height: 1.35; min-width: 0; }
+.call-label { font-size: 15px; }
+.call-sub, .call-count { font-size: 12px; color: var(--sub); }
+@media (max-width: 760px) {
+  /* スマホ：着席バーの上、右下に */
+  .call-bar { right: 10px; bottom: 64px; padding: 6px 14px 6px 6px; gap: 10px; }
+  .call-mic { width: 58px; height: 58px; font-size: 25px; }
+  .call-mic.is-off::after { width: 40px; }
+  .call-label { font-size: 14px; }
+  .call-count { display: none; }
+  body.sheet-open .call-bar { display: none; }
+}
+@media (min-width: 761px) {
+  /* 大きいマイクボタンが出ているときは、着席バーを左に寄せて重ならないように */
+  .stage-wrap.has-call .seat-bar { left: 16px; transform: none; max-width: calc(100% - 300px); }
+}
+@media (max-width: 760px) {
+  body.has-call:not(.sheet-open) .toast { bottom: calc(var(--dock-h) + 150px + env(safe-area-inset-bottom)); }
+}

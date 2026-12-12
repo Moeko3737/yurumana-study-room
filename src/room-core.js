@@ -5,7 +5,7 @@
 import { applyAction, newMember, publicMember, restoreMember } from "./room-logic.js";
 
 // ゲスト（ログインしていない見学の人）にはできないこと
-const GUEST_BLOCKED = { chat: "チャット", goal: "今日やることを書く", cheer: "応援", attend: "「見る」", mic: "通話" };
+const GUEST_BLOCKED = { chat: "チャット", goal: "今日やることを書く", cheer: "応援", attend: "「見る」", mic: "通話", pomo: "タイマーの操作" };
 import { CHANNELS } from "../public/js/layout.js";
 import { isValidOcc, tokyoDate } from "../public/js/live.js";
 import { LIVE_CLASSES } from "./live-schedule.js";
@@ -15,6 +15,7 @@ const STATS_DAYS = 400; // 記録は1年ちょっと残す
 
 const CHAT_KEEP_MS = 24 * 60 * 60 * 1000; // チャットは24時間で消える（保存期間は仮）
 const CHAT_KEEP_COUNT = 50; // 1チャンネルあたり最新50件まで
+export const POMO_GRACE_MS = 2 * 60 * 1000;
 export const EMPTY_CLEAR_MS = 3 * 60 * 60 * 1000; // 誰もいなくなって3時間たったら、チャットを消す
 
 export class RoomCore {
@@ -47,6 +48,13 @@ export class RoomCore {
       icon TEXT NOT NULL,
       ts INTEGER NOT NULL,
       PRIMARY KEY (target, goal, uid)
+    )`);
+    // ポモドーロの共有タイマー（始めた時刻だけ。1行だけのテーブル）
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS pomo (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      started INTEGER NOT NULL,
+      by TEXT NOT NULL,
+      empty_since INTEGER
     )`);
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS chat (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -227,8 +235,55 @@ export class RoomCore {
       members: this.members().map((m) => this.pub(m)),
       chat: guest ? {} : this.chatHistory(),
       attend: this.attendList(),
+      pomo: this.pomoState(),
     });
     this.broadcast({ t: "join", member: this.pub(member) }, ws);
+  }
+
+  // ---------- ポモドーロ ----------
+  // 接続が切れて誰もいなくなったときは、すぐには止めず2分待つ（再読み込みやつなぎ直しで止まらないように）
+  pomoState(now = Date.now()) {
+    const sql = this.ctx.storage.sql;
+    const r = sql.exec("SELECT started, by, empty_since FROM pomo WHERE id = 1").toArray()[0];
+    if (!r) return null;
+    if (r.empty_since && now - r.empty_since > POMO_GRACE_MS) {
+      sql.exec("DELETE FROM pomo");
+      this.broadcast({ t: "pomo", pomo: null, event: "empty" });
+      return null;
+    }
+    return { started: r.started, by: r.by };
+  }
+
+  pomo(ws, member, msg) {
+    if (member.area !== "pomodoro") {
+      return this.send(ws, { t: "error", message: "タイマーは🍅ポモドーロエリアの中で操作できます" });
+    }
+    const sql = this.ctx.storage.sql;
+    if (msg.op === "start") {
+      if (this.pomoState()) return this.send(ws, { t: "pomo", pomo: this.pomoState() });
+      sql.exec("INSERT INTO pomo (id, started, by) VALUES (1, ?, ?)", Date.now(), member.name);
+      this.broadcast({ t: "pomo", pomo: this.pomoState(), event: "start" });
+    } else if (msg.op === "stop") {
+      if (!this.pomoState()) return;
+      sql.exec("DELETE FROM pomo");
+      this.broadcast({ t: "pomo", pomo: null, event: "stop", by: member.name });
+    }
+  }
+
+  // エリアに誰もいなくなったら、タイマーは止める。歩いて出たときはすぐ、接続が切れたときは2分後
+  pomoCheckEmpty(soft = false) {
+    if (!this.pomoState()) return;
+    const sql = this.ctx.storage.sql;
+    if (this.members().some((m) => m.area === "pomodoro")) {
+      sql.exec("UPDATE pomo SET empty_since = NULL");
+      return;
+    }
+    if (soft) {
+      sql.exec("UPDATE pomo SET empty_since = COALESCE(empty_since, ?)", Date.now());
+      return;
+    }
+    sql.exec("DELETE FROM pomo");
+    this.broadcast({ t: "pomo", pomo: null, event: "empty" });
   }
 
   // 昨日より前の「見る」は片づける
@@ -281,6 +336,7 @@ export class RoomCore {
     if (att.guest && msg && msg.goal !== undefined) delete msg.goal; // 座るときの目標も書けない
     if (msg && msg.t === "attend") return this.attend(ws, att.member, msg);
     if (msg && msg.t === "cheer") return this.cheer(ws, att.member, msg);
+    if (msg && msg.t === "pomo") return this.pomo(ws, att.member, msg);
 
     if (msg && msg.t === "restore") {
       if (!att.fresh) return;
@@ -292,6 +348,7 @@ export class RoomCore {
       let member = restoreMember(att.member, msg, occupied);
       if (member.seat) member = { ...member, sitAt: Date.now() };
       ws.serializeAttachment({ ...att, member, fresh: false });
+      if (member.area === "pomodoro") this.pomoCheckEmpty(true); // 戻ってきたので待ちを取り消す
       // 歩いて移動したのではないので、ほかの人の画面でもすっと置き直す
       this.broadcast({ t: "update", member: this.pub(member), instant: true });
       return;
@@ -315,6 +372,8 @@ export class RoomCore {
       const next = this.seatChange(ws, att.member, result.member);
       ws.serializeAttachment({ ...att, member: next });
       this.broadcast({ t: "update", member: this.pub(next) });
+      if (att.member.area === "pomodoro" && next.area !== "pomodoro") this.pomoCheckEmpty();
+      if (next.area === "pomodoro" && att.member.area !== "pomodoro") this.pomoCheckEmpty(true);
     }
 
     if (result.chat) {
@@ -347,6 +406,7 @@ export class RoomCore {
     // 同じ人がまだ別の接続で部屋にいるなら「退室」は知らせない
     const stillHere = this.sockets().some((s) => s.deserializeAttachment().member.id === att.member.id);
     if (!stillHere) this.broadcast({ t: "leave", id: att.member.id });
+    this.pomoCheckEmpty(true);
     // 最後の1人が出たら、3時間後にチャットを消す予定を入れる
     if (this.sockets().length === 0) this.ctx.storage.setAlarm?.(Date.now() + EMPTY_CLEAR_MS);
   }
