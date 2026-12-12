@@ -476,3 +476,14 @@ test("チャット：誰もいなくなって3時間たったら消える。そ�
   room.accept(d, { id: "u-d", name: "でぃー", icon: "/x" }, "main");
   assert.equal(d.sent[0].chat.all.length, 1);
 });
+
+import { LIVE_CLASSES } from "../src/live-schedule.js";
+
+test("4Qの時間割：全49回。年末年始は休み、どの回にもテーマがある", () => {
+  const all = occurrences(LIVE_CLASSES, new Date("2026-12-14T00:00:00Z"), 70);
+  assert.equal(all.length, 49);
+  assert.equal(all.filter((o) => o.date >= "2026-12-29" && o.date <= "2027-01-05").length, 0);
+  for (const o of all) assert.ok(o.cls.sessions?.[o.date], `${o.date} ${o.cls.title} のテーマがない`);
+  assert.equal(all.at(-1).date, "2027-02-09");
+  assert.equal(occurrences(LIVE_CLASSES, new Date("2027-02-10T00:00:00Z"), 30).length, 0); // 4Qが終わったら出ない
+});

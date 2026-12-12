@@ -1063,8 +1063,17 @@ export class RoomView {
         a.rel = "noopener noreferrer";
         title.append(" ", a);
       }
-      const sub = [o.cls.teacher, o.cls.note].filter(Boolean).join("・");
-      if (sub) title.append(h("div", "schedule-sub", sub));
+      const theme = o.cls.sessions?.[o.date];
+      if (theme) title.append(h("div", "schedule-theme", theme));
+      const sub = h("div", "schedule-sub", [o.cls.teacher, o.cls.note].filter(Boolean).join("・"));
+      if (o.cls.syllabus) {
+        const a = h("a", "", "シラバス ↗");
+        a.href = o.cls.syllabus;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        sub.append(sub.textContent ? "　" : "", a);
+      }
+      if (sub.textContent) title.append(sub);
       const who = this.attend[o.occ] || [];
       const mine = who.some((w) => w.uid === this.me.id);
       const faces = h("div", "schedule-faces");

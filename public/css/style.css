@@ -655,3 +655,5 @@ img { display: block; }
 .or::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--line); }
 .or span { position: relative; background: var(--paper); padding: 0 8px; }
 .login-method { display: grid; gap: 4px; justify-items: start; font-size: 13px; font-weight: 700; color: var(--accent-dark); }
+.schedule-theme { font-size: 12px; font-weight: 700; color: var(--accent-dark); margin-top: 2px; }
+.schedule-sub a { color: var(--accent-dark); }

@@ -112,7 +112,7 @@ npx wrangler secret put LIVEKIT_API_SECRET
 { day: "月", start: "16:00", end: "17:30", title: "メディア論", url: "https://..." },
 ```
 
-学期の期間（`from` / `until`）と休講日（`skip`）も書けます。保存したら `npx wrangler deploy` で反映されます。時間割はログインした人だけが見られます。「見る」の記録は、授業の翌々日に自動で消えます。
+学期の期間（`from` / `until`）と休講日（`skip`）、各回のテーマ（`sessions`）、シラバスのリンク（`syllabus`）も書けます。保存したら `npx wrangler deploy` で反映されます。時間割はログインした人だけが見られます。「見る」の記録は、授業の翌々日に自動で消えます。
 
 ### 「Google アカウントでログイン」を有効にする
 
