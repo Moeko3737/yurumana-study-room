@@ -7,6 +7,7 @@ import { occurrences, tokyoDate, hhmm, dayLabel } from "./live.js";
 import { findPath, isFree, crossesWall } from "./walls.js";
 import { soundSetting, setSoundSetting, unlockAudio, chime } from "./notify.js";
 import { pomoPhase, mmss } from "./pomodoro.js";
+import { Bgm, BGM_KINDS, bgmSetting, setBgmSetting } from "./bgm.js";
 import { loadStats, renderStats, share, fmt } from "./stats.js";
 
 const IDLE_ASK_MS = 2 * 60 * 60 * 1000; // 座ったまま2時間なにも触らなかったら「まだいる？」
@@ -54,6 +55,7 @@ export class RoomView {
     this.unread = 0;
     this.myArea = null;
     this.pomoSlot = null; // ポモドーロの今のコマ（切り替わりを見つける）
+    this.bgm = new Bgm();
     this.keys = new Set();
     this.lastLocalMove = 0;
     this.walkToken = 0;
@@ -100,6 +102,7 @@ export class RoomView {
 
   destroy() {
     document.body.classList.remove("has-call");
+    this.bgm.stop();
     this.destroyed = true;
     this.cleanups.forEach((f) => f());
     clearInterval(this.pingTimer);
@@ -689,6 +692,13 @@ export class RoomView {
       }
       if (before === "lounge" && area !== "lounge") this.voice.leave();
     }
+    // ポモドーロエリアの BGM：入ったら流し、出たら止める
+    if (area === "pomodoro") {
+      const b = bgmSetting();
+      if (b.kind !== "off") this.bgm.play(b.kind, b.vol);
+    } else if (before === "pomodoro") {
+      this.bgm.stop();
+    }
     this.renderBanner();
     this.renderChatTabs();
     if (this.chatTab === "area") this.renderChat();
@@ -810,8 +820,51 @@ export class RoomView {
   pomoBox() {
     const box = h("div", "pomo-box");
     box.append(h("span", "pomo-label"), h("b", "pomo-time pomo-big"), h("span", "pomo-hint", "毎時00分と30分に集中スタート。切り替わるとベルが鳴ります"));
+    box.append(this.bgmBox());
     queueMicrotask(() => this.tickPomo());
     return box;
+  }
+
+  bgmBox() {
+    const set = bgmSetting();
+    const row = h("div", "bgm");
+    row.append(h("span", "bgm-title", "🎧 BGM"));
+    const seg = h("div", "bgm-seg");
+    seg.setAttribute("role", "group");
+    seg.setAttribute("aria-label", "BGM");
+    for (const k of BGM_KINDS) {
+      const b = h("button", `bgm-opt ${set.kind === k.id ? "is-on" : ""}`, k.label);
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(set.kind === k.id));
+      b.onclick = () => {
+        setBgmSetting({ ...bgmSetting(), kind: k.id });
+        this.bgm.play(k.id, bgmSetting().vol);
+        this.renderBanner();
+      };
+      seg.append(b);
+    }
+    row.append(seg);
+    if (set.kind !== "off") {
+      const vol = h("input", "bgm-vol");
+      Object.assign(vol, { type: "range", min: "0", max: "1", step: "0.05", value: String(set.vol) });
+      vol.setAttribute("aria-label", "BGMの音量");
+      vol.oninput = () => {
+        const v = Number(vol.value);
+        setBgmSetting({ ...bgmSetting(), vol: v });
+        this.bgm.setVolume(v);
+      };
+      row.append(h("span", "bgm-vol-icon", "🔈"), vol);
+      if (this.bgm.blocked) {
+        const p = h("button", "btn btn-small btn-primary", "▶ 音を流す");
+        p.type = "button";
+        p.onclick = () => {
+          this.bgm.ensure();
+          setTimeout(() => this.renderBanner(), 200);
+        };
+        row.append(p);
+      }
+    }
+    return row;
   }
 
   // ---------- 参加者一覧 ----------
@@ -870,7 +923,13 @@ export class RoomView {
       this.setSound(v === "on", v !== "on");
     });
     // 通知音がオンなら、最初の操作で音を出せるよう準備する
-    const unlock = () => soundSetting() !== "off" && unlockAudio(); // ポモドーロのベルにも使う
+    const unlock = () => {
+      if (soundSetting() !== "off") unlockAudio(); // ポモドーロのベルにも使う
+      if (this.bgm.blocked) {
+        this.bgm.ensure();
+        setTimeout(() => this.myArea === "pomodoro" && this.renderBanner(), 200);
+      }
+    };
     this.on(window, "pointerdown", unlock);
     this.on(window, "keydown", unlock);
     this.renderSoundBtn();

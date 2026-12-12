@@ -723,3 +723,21 @@ img { display: block; }
 }
 .contact { margin: 10px 0 0; font-size: 12px; color: var(--sub); text-align: center; }
 .contact a, .auth-foot a { color: var(--green-dark, #4f7a4c); }
+
+/* ---------- ポモドーロの BGM ---------- */
+.area-banner .bgm { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.bgm-title { font-size: 12px; font-weight: 700; color: var(--sub); }
+.bgm-seg { display: inline-flex; background: #f1ebe1; border-radius: 999px; padding: 2px; }
+.bgm-opt {
+  border: none; background: transparent; border-radius: 999px; padding: 4px 10px;
+  font: inherit; font-size: 12px; font-weight: 700; color: var(--sub); cursor: pointer; white-space: nowrap;
+}
+.bgm-opt.is-on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(70, 44, 22, .18); }
+.bgm-vol { width: 110px; accent-color: #e88b7c; }
+.bgm-vol-icon { font-size: 13px; }
+@media (max-width: 760px) {
+  .area-banner .pomo-hint { display: none; }
+  .area-banner.is-open .pomo-hint { display: inline; }
+  .bgm-opt { padding: 4px 8px; }
+  .bgm-vol { width: 80px; }
+}
