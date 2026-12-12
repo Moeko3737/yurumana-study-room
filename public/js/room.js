@@ -1063,6 +1063,8 @@ export class RoomView {
         a.rel = "noopener noreferrer";
         title.append(" ", a);
       }
+      const sub = [o.cls.teacher, o.cls.note].filter(Boolean).join("・");
+      if (sub) title.append(h("div", "schedule-sub", sub));
       const who = this.attend[o.occ] || [];
       const mine = who.some((w) => w.uid === this.me.id);
       const faces = h("div", "schedule-faces");

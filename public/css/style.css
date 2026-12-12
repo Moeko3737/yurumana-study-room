@@ -645,3 +645,4 @@ img { display: block; }
   pointer-events: none; z-index: 1;
   filter: drop-shadow(0 3px 3px rgba(70, 44, 22, .2));
 }
+.schedule-sub { font-size: 11px; font-weight: 400; color: var(--sub); margin-top: 1px; }
