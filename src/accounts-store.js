@@ -38,7 +38,19 @@ export class AccountsStore {
       tutorial_done INTEGER NOT NULL DEFAULT 0,
       is_demo INTEGER NOT NULL DEFAULT 0,
       created_at INTEGER NOT NULL,
-      expires_at INTEGER
+      expires_at INTEGER,
+      google_sub TEXT
+    )`);
+    // あとから足した列（前からある部屋には列を追加する。すでにあれば何もしない）
+    try {
+      sql.exec("ALTER TABLE users ADD COLUMN google_sub TEXT");
+    } catch {}
+    sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub ON users(google_sub)");
+    // Google で確認できたけれど、まだ表示名とアイコンを登録していない人
+    sql.exec(`CREATE TABLE IF NOT EXISTS pending_google (
+      token_hash TEXT PRIMARY KEY,
+      sub TEXT NOT NULL,
+      expires_at INTEGER NOT NULL
     )`);
     sql.exec(`CREATE TABLE IF NOT EXISTS sessions (
       token_hash TEXT PRIMARY KEY,
@@ -69,6 +81,8 @@ export class AccountsStore {
       icon: isDemo ? `/demo-icons/${u.icon_type.split(":")[1]}.svg` : `/api/icon/${u.id}?v=${u.icon_ver}`,
       isDemo,
       tutorialDone: u.tutorial_done === 1,
+      google: Boolean(u.google_sub),
+      hasPassword: Boolean(u.pw_hash),
     };
   }
 
@@ -217,6 +231,64 @@ export class AccountsStore {
     return { user: this.summary(this.first("SELECT * FROM users WHERE id = ?", userId)) };
   }
 
+  // ---------- Google でログイン ----------
+  // 登録済みならログイン。まだなら「登録待ち」の券を出す
+  async loginGoogle(sub) {
+    if (typeof sub !== "string" || !sub) return { error: "Google の確認に失敗しました" };
+    const u = this.first("SELECT * FROM users WHERE google_sub = ?", sub);
+    if (u) return { token: await this.newSession(u.id), user: this.summary(u) };
+    const pending = randomToken();
+    this.sql.exec("DELETE FROM pending_google WHERE expires_at < ?", this.now());
+    this.sql.exec(
+      "INSERT INTO pending_google (token_hash, sub, expires_at) VALUES (?, ?, ?)",
+      await sha256Hex(pending),
+      sub,
+      this.now() + 30 * 60 * 1000
+    );
+    return { pending };
+  }
+
+  async pendingGoogle(token) {
+    if (typeof token !== "string" || token.length < 20) return null;
+    const p = this.first("SELECT * FROM pending_google WHERE token_hash = ?", await sha256Hex(token));
+    return p && p.expires_at >= this.now() ? p : null;
+  }
+
+  async registerGoogle({ pending, name, icon }) {
+    const p = await this.pendingGoogle(pending);
+    if (!p) return { error: "時間がたってしまいました。もう一度「Googleでログイン」からやり直してください" };
+    const cleanName = cleanLine(name, LIMITS.name);
+    if (!cleanName) return { error: "表示名を入れてください" };
+    const iconError = this.checkIcon(icon);
+    if (iconError) return { error: iconError };
+    if (this.first("SELECT id FROM users WHERE google_sub = ?", p.sub)) {
+      return { error: "この Google アカウントはもう登録されています。ログインしてください" };
+    }
+    const id = crypto.randomUUID();
+    this.sql.exec(
+      `INSERT INTO users (id, name, icon, icon_type, created_at, google_sub) VALUES (?, ?, ?, ?, ?, ?)`,
+      id,
+      cleanName,
+      icon.bytes,
+      icon.type,
+      this.now(),
+      p.sub
+    );
+    this.sql.exec("DELETE FROM pending_google WHERE token_hash = ?", p.token_hash);
+    const token = await this.newSession(id);
+    return { token, user: this.summary(this.first("SELECT * FROM users WHERE id = ?", id)) };
+  }
+
+  // ID＋パスワードの人が、Google アカウントをつなぐ
+  linkGoogle(userId, sub) {
+    const u = this.first("SELECT * FROM users WHERE id = ?", userId);
+    if (!u || u.is_demo === 1) return { error: "demo" };
+    const other = this.first("SELECT id FROM users WHERE google_sub = ?", sub);
+    if (other && other.id !== userId) return { error: "taken" };
+    this.sql.exec("UPDATE users SET google_sub = ? WHERE id = ?", sub, userId);
+    return { user: this.summary(this.first("SELECT * FROM users WHERE id = ?", userId)) };
+  }
+
   setTutorialDone(userId) {
     this.sql.exec("UPDATE users SET tutorial_done = 1 WHERE id = ?", userId);
   }
@@ -230,6 +302,7 @@ export class AccountsStore {
   // アカウントとログイン状態をすべて消す（本人による削除・デモの期限切れ）
   deleteUser(userId) {
     this.sql.exec("DELETE FROM sessions WHERE user_id = ?", userId);
+    // users の行ごと消すので、つないでいた Google の ID も一緒に消える
     this.sql.exec("DELETE FROM users WHERE id = ?", userId);
   }
 }

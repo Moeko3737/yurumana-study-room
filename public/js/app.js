@@ -15,7 +15,9 @@ async function boot() {
     const [config, me] = await Promise.all([api("/api/config"), api("/api/me")]);
     state.config = config;
     $("#boot").hidden = true;
+    showQueryNotice();
     if (me.user) enterRoom(me.user);
+    else if (me.pendingGoogle) showGoogleSignup();
     else showAuth();
   } catch (e) {
     $("#boot").textContent = "ひらけませんでした。通信を確認して、ページを再読み込みしてください。";
@@ -24,11 +26,36 @@ async function boot() {
 
 // ---------- ログイン・登録 ----------
 
+// Google から戻ってきたときなどの、URL についたお知らせ
+function showQueryNotice() {
+  const q = new URLSearchParams(location.search);
+  const notes = {
+    "auth=cancel": "Google でのログインをやめました",
+    "auth=error": "Google でのログインがうまくいきませんでした。もう一度試してください",
+    "google=linked": "✅ Google アカウントをつなぎました。次から「Google アカウントでログイン」で入れます",
+    "google=taken": "その Google アカウントは、ほかのアカウントでもう使われています",
+  };
+  for (const [k, text] of Object.entries(notes)) {
+    const [key, val] = k.split("=");
+    if (q.get(key) === val) toast(text, 6000);
+  }
+  if (location.search) history.replaceState(null, "", "/");
+}
+
 function showAuth() {
   $("#app").hidden = true;
   $("#auth").hidden = false;
-  $(".invite").hidden = !state.config.inviteRequired;
-  $(".invite input").required = state.config.inviteRequired;
+  document.querySelectorAll(".invite").forEach((el) => {
+    el.hidden = !state.config.inviteRequired;
+    el.querySelector("input").required = state.config.inviteRequired;
+  });
+  document.querySelectorAll(".google-btn, .google-note").forEach((el) => (el.hidden = !state.config.googleEnabled));
+}
+
+function showGoogleSignup() {
+  showAuth();
+  document.querySelectorAll(".auth .tabs, .auth [data-panel], #demo-btn, .tiny, .google-btn, .google-note").forEach((el) => (el.hidden = true));
+  $("#google-form").hidden = false;
 }
 
 function setBusy(form, busy) {
@@ -124,6 +151,43 @@ function initAuth() {
   });
 }
 
+function initGoogleSignup() {
+  const form = $("#google-form");
+  let iconData = null;
+  $('input[name="iconFile"]', form).addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      iconData = await fileToIcon(file);
+      $(".icon-preview", form).src = iconData;
+    } catch (e2) {
+      $(".form-error", form).textContent = e2.message;
+    }
+  });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = new FormData(form);
+    const err = $(".form-error", form);
+    err.textContent = "";
+    if (!iconData) {
+      err.textContent = "アイコン画像を選んでください（Slackと同じ画像がおすすめです）";
+      return;
+    }
+    setBusy(form, true);
+    try {
+      const { user } = await api("/api/register/google", {
+        method: "POST",
+        body: { name: f.get("name"), icon: iconData, inviteCode: f.get("inviteCode") || undefined },
+      });
+      enterRoom(user);
+    } catch (e2) {
+      err.textContent = e2.message;
+    } finally {
+      setBusy(form, false);
+    }
+  });
+}
+
 // ---------- 部屋に入る ----------
 
 function enterRoom(user) {
@@ -169,6 +233,21 @@ function initProfile() {
     dialog.classList.toggle("is-demo", me.isDemo);
     $(".icon-preview", dialog).src = me.icon;
     form.elements.name.value = me.name;
+    // ログイン方法
+    const method = $(".login-method", dialog);
+    method.replaceChildren();
+    if (me.google) {
+      method.append("✅ Google アカウントでログインできます");
+    } else if (state.config.googleEnabled) {
+      const a = document.createElement("a");
+      a.className = "btn btn-google btn-small";
+      a.href = "/api/auth/google/start?mode=link";
+      a.textContent = "Google アカウントをつなぐ";
+      const p = document.createElement("p");
+      p.className = "hint";
+      p.textContent = "つなぐと、次からパスワードなしで入れます。";
+      method.append(a, p);
+    }
     const del = $('[data-act="delete"]', dialog);
     del.textContent = "アカウントを削除";
     del.dataset.armed = "";
@@ -268,7 +347,9 @@ function initLogout() {
       .catch(() => {});
     $(".hint", dialog).textContent = demo
       ? "見学用の名前とアイコンは消えます。また見学するときは、最初の画面から入り直せます。"
-      : "次に入るときは、ログインIDとパスワードが必要です。";
+      : state.me?.google
+        ? "次も「Google アカウントでログイン」で入れます。"
+        : "次に入るときは、ログインIDとパスワードが必要です。";
     $('button[value="ok"]', dialog).textContent = demo ? "見学を終える" : "ログアウトする";
     dialog.returnValue = "";
     dialog.showModal();
@@ -282,6 +363,7 @@ function initLogout() {
 }
 
 initAuth();
+initGoogleSignup();
 initProfile();
 initLogout();
 boot();

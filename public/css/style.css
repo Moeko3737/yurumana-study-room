@@ -646,3 +646,12 @@ img { display: block; }
   filter: drop-shadow(0 3px 3px rgba(70, 44, 22, .2));
 }
 .schedule-sub { font-size: 11px; font-weight: 400; color: var(--sub); margin-top: 1px; }
+
+/* ---------- Googleでログイン ---------- */
+.btn-google { background: #fff; border: 1.5px solid #d9d2c6; color: var(--ink); text-decoration: none; box-shadow: 0 2px 0 #e6dccd; }
+.btn-google:hover { background: #fdfbf7; border-color: var(--wood-light); }
+.btn-google::before { content: "🔑"; }
+.or { margin: 2px 0; text-align: center; font-size: 12px; color: var(--sub); position: relative; }
+.or::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--line); }
+.or span { position: relative; background: var(--paper); padding: 0 8px; }
+.login-method { display: grid; gap: 4px; justify-items: start; font-size: 13px; font-weight: 700; color: var(--accent-dark); }

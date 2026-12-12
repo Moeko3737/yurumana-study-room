@@ -23,4 +23,6 @@ new_sqlite_classes = ["Accounts", "Room"]
 #   npx wrangler secret put LIVEKIT_URL
 #   npx wrangler secret put LIVEKIT_API_KEY
 #   npx wrangler secret put LIVEKIT_API_SECRET
+#   npx wrangler secret put GOOGLE_CLIENT_ID
+#   npx wrangler secret put GOOGLE_CLIENT_SECRET
 #   npx wrangler secret put INVITE_CODE   （登録を招待制にしたいときだけ）

@@ -21,6 +21,9 @@
       <h1 class="logo"><small>学習交流サークル</small>ゆるまな<img src="/img/sprout.svg" alt="" width="32" height="24"><span>自習室</span></h1>
       <p class="lead">一緒に、ちょっとずつ、進んでいこう。<br><span>知っている人の気配を感じながら、それぞれ好きなことをする部屋です。</span></p>
 
+      <a class="btn btn-google btn-wide google-btn" href="/api/auth/google/start" hidden>Google アカウントでログイン</a>
+      <p class="tiny google-note" hidden>はじめての人も、ここから登録できます（パスワードはいりません）。</p>
+
       <button id="demo-btn" class="btn btn-ghost btn-wide" type="button">
         👀 見学する（審査員の方はこちら）
       </button>
@@ -39,6 +42,8 @@
       </form>
 
       <form id="register-form" class="form" data-panel="register" hidden autocomplete="on">
+        <a class="btn btn-google btn-wide google-btn" href="/api/auth/google/start" hidden>Google アカウントで登録（おすすめ）</a>
+        <p class="or google-note" hidden><span>または ID・パスワードで登録</span></p>
         <p class="note">Slackで使っている<strong>表示名</strong>と<strong>アイコン画像</strong>を登録してください。</p>
         <div class="icon-pick">
           <img class="icon-preview" alt="" src="/img/icon-placeholder.svg">
@@ -49,6 +54,19 @@
         <label>パスワード<span class="hint">8文字以上</span><input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
         <label class="invite" hidden>招待コード<input name="inviteCode" autocomplete="off"></label>
         <p class="privacy">🔒 表示名とアイコンは、自習室に入っている人に見えます（部屋の中・画面下の参加者一覧・チャット）。あとからいつでも変更・削除できます。通話は録音しません。</p>
+        <p class="form-error" role="alert"></p>
+        <button class="btn btn-primary btn-wide" type="submit">登録して入室する</button>
+      </form>
+      <!-- Google で確認できたあと：表示名とアイコンの登録 -->
+      <form id="google-form" class="form" hidden>
+        <p class="note">✅ Google アカウントの確認ができました。<br>自習室で使う、Slackと同じ<strong>表示名</strong>と<strong>アイコン画像</strong>を登録してください。</p>
+        <div class="icon-pick">
+          <img class="icon-preview" alt="" src="/img/icon-placeholder.svg">
+          <label class="btn btn-ghost">画像をえらぶ<input name="iconFile" type="file" accept="image/*" hidden></label>
+        </div>
+        <label>表示名<input name="name" maxlength="30" required placeholder="例：もえこ"></label>
+        <label class="invite" hidden>招待コード<input name="inviteCode" autocomplete="off"></label>
+        <p class="privacy">🔒 Google からは、本人を見分けるための番号だけを受け取ります（メールアドレスや本名は受け取りません）。表示名とアイコンは、自習室に入っている人に見えます。あとから変更・削除できます。</p>
         <p class="form-error" role="alert"></p>
         <button class="btn btn-primary btn-wide" type="submit">登録して入室する</button>
       </form>
@@ -210,6 +228,7 @@
         <label class="btn btn-ghost edit-only">画像を変える<input name="iconFile" type="file" accept="image/*" hidden></label>
       </div>
       <label class="edit-only">表示名<input name="name" maxlength="30"></label>
+      <div class="login-method edit-only"></div>
       <p class="demo-only hint">デモ部屋では、架空の名前とアイコンが使われています。見学を終えると、この見学用プロフィールは消えます。</p>
       <p class="privacy edit-only">表示名とアイコンは、自習室に入っている人に見えます。</p>
       <p class="form-error" role="alert"></p>

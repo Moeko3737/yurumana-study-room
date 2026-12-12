@@ -33,6 +33,18 @@ export class Accounts extends DurableObject {
   setTutorialDone(userId) {
     return this.store.setTutorialDone(userId);
   }
+  loginGoogle(sub) {
+    return this.store.loginGoogle(sub);
+  }
+  pendingGoogle(token) {
+    return this.store.pendingGoogle(token).then(Boolean);
+  }
+  registerGoogle(input) {
+    return this.store.registerGoogle(input);
+  }
+  linkGoogle(userId, sub) {
+    return this.store.linkGoogle(userId, sub);
+  }
   getIcon(userId) {
     return this.store.getIcon(userId);
   }

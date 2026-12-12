@@ -2,10 +2,14 @@
 // Durable Object の本体は index.js にあり、ここでは env.ACCOUNTS / env.ROOM を通して呼び出す。
 
 import { livekitToken } from "./livekit.js";
+import { googleEnabled, authUrl, exchangeCode } from "./google.js";
+import { randomToken } from "./crypto.js";
 import { LIVE_CLASSES } from "./live-schedule.js";
 import { classId } from "../public/js/live.js";
 
 const COOKIE = "ym_session";
+const OAUTH_COOKIE = "ym_oauth"; // Google から戻ってきたときの確認用（10分）
+const PENDING_COOKIE = "ym_pending"; // Google で確認できて、表示名とアイコンを登録する前（30分）
 const SESSION_DAYS = 30;
 
 function json(data, status = 200, headers = {}) {
@@ -31,6 +35,17 @@ function getCookie(request, name) {
 function sessionCookie(token, url) {
   const secure = url.protocol === "https:" ? "; Secure" : "";
   return `${COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 86400}${secure}`;
+}
+
+function tempCookie(name, value, url, maxAge, path = "/") {
+  const secure = url.protocol === "https:" ? "; Secure" : "";
+  return `${name}=${encodeURIComponent(value)}; Path=${path}; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`;
+}
+
+function redirect(location, cookies = []) {
+  const headers = new Headers({ location, "cache-control": "no-store" });
+  for (const c of cookies) headers.append("set-cookie", c);
+  return new Response(null, { status: 302, headers });
 }
 
 function clearCookie(url) {
@@ -91,7 +106,60 @@ export async function handle(request, env) {
     return json({
       inviteRequired: Boolean(env.INVITE_CODE),
       voiceEnabled: Boolean(env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET),
+      googleEnabled: googleEnabled(env),
     });
+  }
+
+  // ---------- Googleでログイン ----------
+  if (path === "/api/auth/google/start" && method === "GET") {
+    if (!googleEnabled(env)) return fail("Google ログインはまだ設定されていません", 404);
+    const mode = url.searchParams.get("mode") === "link" ? "link" : "login";
+    if (mode === "link" && !(await currentUser(request, env))) return redirect("/?auth=error");
+    const state = randomToken(24);
+    return redirect(authUrl(env, url, state), [
+      tempCookie(OAUTH_COOKIE, `${state}.${mode}`, url, 600, "/api/auth/google"),
+    ]);
+  }
+
+  if (path === "/api/auth/google/callback" && method === "GET") {
+    const clearOauth = tempCookie(OAUTH_COOKIE, "", url, 0, "/api/auth/google");
+    const [state, mode] = (getCookie(request, OAUTH_COOKIE) || "").split(".");
+    if (url.searchParams.get("error")) return redirect("/?auth=cancel", [clearOauth]);
+    if (!state || state !== url.searchParams.get("state") || !url.searchParams.get("code")) {
+      return redirect("/?auth=error", [clearOauth]);
+    }
+    let sub;
+    try {
+      sub = await exchangeCode(env, url, url.searchParams.get("code"));
+    } catch {
+      return redirect("/?auth=error", [clearOauth]);
+    }
+    if (mode === "link") {
+      const me = await currentUser(request, env);
+      if (!me) return redirect("/?auth=error", [clearOauth]);
+      const r = await accounts(env).linkGoogle(me.id, sub);
+      return redirect(r.error === "taken" ? "/?google=taken" : r.error ? "/?auth=error" : "/?google=linked", [clearOauth]);
+    }
+    const r = await accounts(env).loginGoogle(sub);
+    if (r.error) return redirect("/?auth=error", [clearOauth]);
+    if (r.pending) return redirect("/?signup=google", [clearOauth, tempCookie(PENDING_COOKIE, r.pending, url, 1800)]);
+    return redirect("/", [clearOauth, sessionCookie(r.token, url)]);
+  }
+
+  if (path === "/api/register/google" && method === "POST") {
+    const body = await readJson(request);
+    if (!body) return fail("入力を読み取れませんでした");
+    if (env.INVITE_CODE && body.inviteCode !== env.INVITE_CODE) return fail("招待コードが違います");
+    const result = await accounts(env).registerGoogle({
+      pending: getCookie(request, PENDING_COOKIE),
+      name: body.name,
+      icon: parseDataUrl(body.icon),
+    });
+    if (result.error) return fail(result.error);
+    const headers = new Headers({ "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+    headers.append("set-cookie", sessionCookie(result.token, url));
+    headers.append("set-cookie", tempCookie(PENDING_COOKIE, "", url, 0));
+    return new Response(JSON.stringify({ user: result.user }), { headers });
   }
 
   if (path === "/api/register" && method === "POST") {
@@ -134,7 +202,9 @@ export async function handle(request, env) {
   const user = await currentUser(request, env);
 
   if (path === "/api/me" && method === "GET") {
-    return json({ user });
+    // Google で確認できて、まだ登録していない人には、登録画面を出してもらう
+    const pendingGoogle = !user && Boolean(await accounts(env).pendingGoogle(getCookie(request, PENDING_COOKIE)));
+    return json({ user, pendingGoogle });
   }
 
   if (!user) return fail("ログインしてください", 401);
