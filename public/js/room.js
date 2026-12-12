@@ -408,11 +408,17 @@ export class RoomView {
     if (m.goal && m.cheers?.length) goalEl.append(h("span", "cheer-count", ` 📣${m.cheers.length}`));
     el.classList.toggle("is-seated", Boolean(m.seat));
     el.classList.toggle("is-speaking", this.speakers.has(m.id));
+    // 談話室にいるあいだは、マイクのON／OFFをアイコンの右上に出す（ゲストさんは話せないので出さない）
     let mic = $(".mic", el);
-    if (m.mic && !mic) {
+    const showMic = m.area === "lounge" && !m.guest;
+    if (showMic && !mic) {
       mic = h("span", "mic", "🎙");
       $(".avatar-body", el).append(mic);
-    } else if (!m.mic && mic) mic.remove();
+    } else if (!showMic && mic) mic.remove();
+    if (showMic) {
+      mic.classList.toggle("is-off", !m.mic);
+      mic.title = m.mic ? "マイクON" : "マイクOFF";
+    }
 
     this.placeAvatar(m, instant, prev);
   }
@@ -891,7 +897,7 @@ export class RoomView {
         const where = seat?.booth ? `${a.emoji} ブース${seat.booth}で視聴中` : `${a.emoji} ${a.short || a.name}${m.seat ? "・着席中" : ""}`;
         b.append(
           img,
-          h("span", "p-name", `${m.name}${m.id === this.me.id ? "（自分）" : ""}${m.mic ? " 🎙" : ""}`),
+          h("span", "p-name", `${m.name}${m.id === this.me.id ? "（自分）" : ""}${m.mic ? " 🎙" : m.area === "lounge" && !m.guest ? " 🔇" : ""}`),
           h("span", "p-area", where),
           this.goalLine(m)
         );

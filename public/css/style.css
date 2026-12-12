@@ -286,6 +286,12 @@ img { display: block; }
   width: 20px; height: 20px; font-size: 11px; display: grid; place-items: center;
   border: 2px solid #fff;
 }
+/* マイクOFF：灰色の丸に赤い斜め線 */
+.avatar .mic.is-off { background: #e6ddd2; color: #8a7a6a; }
+.avatar .mic.is-off::after {
+  content: ""; position: absolute; width: 16px; height: 2.5px; border-radius: 2px;
+  background: #c8574a; transform: rotate(-45deg);
+}
 .avatar.is-pulse img.face { animation: pulse 1.2s ease 2; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 10px rgba(242, 181, 68, .55); } }
 
