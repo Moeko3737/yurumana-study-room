@@ -1,6 +1,6 @@
 // Cloudflare Workers の入口。
 // - Accounts : アカウント・プロフィール・ログイン状態（全体で1つ）
-// - Room     : 部屋ごとのリアルタイム処理（本番部屋 "main" と審査員用デモ部屋 "demo"）
+// - Room     : 部屋ごとのリアルタイム処理（部屋は "main" ひとつ。ゲストさんも同じ部屋）
 
 import { DurableObject } from "cloudflare:workers";
 import { handle } from "./app.js";
