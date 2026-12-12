@@ -206,6 +206,7 @@ function enterRoom(user) {
   });
 
   const tutorial = new Tutorial({
+    guest: user.isDemo,
     onDone: () => {
       if (!state.me.tutorialDone) {
         state.me.tutorialDone = true;

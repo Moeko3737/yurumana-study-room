@@ -25,9 +25,9 @@
       <p class="tiny google-note" hidden>はじめての人も、ここから登録できます（パスワードはいりません）。</p>
 
       <button id="demo-btn" class="btn btn-ghost btn-wide" type="button">
-        👀 見学する（審査員の方はこちら）
+        👀 ゲストとしてのぞく（審査員の方もこちら）
       </button>
-      <p class="tiny">デモ部屋では架空の名前とアイコンが自動で使われます。</p>
+      <p class="tiny">「ゲストさん」として部屋に入り、みんなの様子を見られます。チャットや通話にはログインが必要です。</p>
 
       <div class="tabs" role="tablist">
         <button class="tab is-active" role="tab" aria-selected="true" data-tab="login" type="button">ログイン</button>
@@ -53,7 +53,7 @@
         <label>ログインID<span class="hint">半角英数字と _ - で3〜20文字</span><input name="loginId" autocomplete="username" pattern="[A-Za-z0-9_\-]{3,20}" required></label>
         <label>パスワード<span class="hint">8文字以上</span><input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
         <label class="invite" hidden>招待コード<input name="inviteCode" autocomplete="off"></label>
-        <p class="privacy">🔒 表示名とアイコンは、自習室に入っている人に見えます（部屋の中・画面下の参加者一覧・チャット）。あとからいつでも変更・削除できます。通話は録音しません。</p>
+        <p class="privacy">🔒 表示名・アイコン・今日やることは、自習室に入っている人（ゲストさんをふくむ）に見えます。チャットはログインした人だけが読めます。あとからいつでも変更・削除できます。通話は録音しません。</p>
         <p class="form-error" role="alert"></p>
         <button class="btn btn-primary btn-wide" type="submit">登録して入室する</button>
       </form>
@@ -68,7 +68,7 @@
         </div>
         <label>表示名<input name="name" maxlength="30" required placeholder="例：もえこ"></label>
         <label class="invite" hidden>招待コード<input name="inviteCode" autocomplete="off"></label>
-        <p class="privacy">🔒 Google からは、本人を見分けるための番号だけを受け取ります（メールアドレスや本名は受け取りません）。表示名とアイコンは、自習室に入っている人に見えます。あとから変更・削除できます。</p>
+        <p class="privacy">🔒 Google からは、本人を見分けるための番号だけを受け取ります（メールアドレスや本名は受け取りません）。表示名・アイコン・今日やることは、自習室に入っている人（ゲストさんをふくむ）に見えます。チャットはログインした人だけが読めます。あとから変更・削除できます。</p>
         <p class="form-error" role="alert"></p>
         <button class="btn btn-primary btn-wide" type="submit">登録して入室する</button>
       </form>
@@ -78,7 +78,7 @@
   <!-- 自習室 -->
   <div id="app" class="app" hidden>
     <header class="topbar">
-      <div class="brand">ゆるまな<img src="/img/sprout.svg" alt="" width="22" height="17"><span>自習室</span><em id="demo-badge" class="badge" hidden>デモ</em></div>
+      <div class="brand">ゆるまな<img src="/img/sprout.svg" alt="" width="22" height="17"><span>自習室</span><em id="demo-badge" class="badge" hidden>ゲスト</em></div>
       <div class="top-actions">
         <button id="help-btn" class="icon-btn" type="button" title="使い方" aria-label="使い方">？</button>
         <button id="stats-btn" class="icon-btn stats-btn" type="button" title="きろく" aria-label="がんばりのきろく">📊</button>
@@ -231,7 +231,7 @@
       </div>
       <label class="edit-only">表示名<input name="name" maxlength="30"></label>
       <div class="login-method edit-only"></div>
-      <p class="demo-only hint">デモ部屋では、架空の名前とアイコンが使われています。見学を終えると、この見学用プロフィールは消えます。</p>
+      <p class="demo-only hint">ゲストさんとして入っています。見学を終えると、このゲスト用プロフィールは消えます。</p>
       <p class="privacy edit-only">表示名とアイコンは、自習室に入っている人に見えます。</p>
       <p class="form-error" role="alert"></p>
       <div class="dialog-actions">

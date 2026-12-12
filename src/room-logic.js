@@ -162,17 +162,7 @@ export function publicMember(m) {
     seat: m.seat,
     goal: m.goal,
     mic: m.mic,
-    npc: m.npc === true || undefined,
+    guest: m.guest === true || undefined,
   };
 }
 
-// 審査員用デモ部屋に最初からいる架空の参加者
-export const DEMO_NPCS = [
-  { id: "npc-1", name: "ことり", icon: "/demo-icons/1.svg", seat: "booth-1", goal: "機械翻訳 第8回" },
-  { id: "npc-2", name: "たぬきち", icon: "/demo-icons/2.svg", seat: "booth-8", goal: "メディア論 第6回" },
-  { id: "npc-3", name: "しろくま", icon: "/demo-icons/3.svg", seat: "study-0-d2", goal: "漫画のネームを描く" },
-  { id: "npc-4", name: "うさぎ", icon: "/demo-icons/4.svg", seat: "live-a1", goal: "16時のライブ授業待ち" },
-].map((n) => {
-  const seat = SEAT_BY_ID.get(n.seat);
-  return { ...n, x: seat.x, y: seat.y, area: seat.area, mic: false, npc: true };
-});

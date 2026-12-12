@@ -69,10 +69,10 @@ export class Room extends DurableObject {
       id: request.headers.get("x-user-id"),
       name: decodeURIComponent(request.headers.get("x-user-name") || ""),
       icon: request.headers.get("x-user-icon"),
+      guest: request.headers.get("x-user-guest") === "1",
     };
-    const kind = request.headers.get("x-room-kind") === "demo" ? "demo" : "main";
     const pair = new WebSocketPair();
-    this.core.accept(pair[1], profile, kind);
+    this.core.accept(pair[1], profile);
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 

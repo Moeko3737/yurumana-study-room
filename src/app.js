@@ -82,8 +82,9 @@ export function accounts(env) {
   return env.ACCOUNTS.get(env.ACCOUNTS.idFromName("global"));
 }
 
-export function room(env, kind) {
-  return env.ROOM.get(env.ROOM.idFromName(kind === "demo" ? "demo" : "main"));
+// 部屋はひとつ。ゲスト（見学の人）も、みんなと同じ部屋に入る
+export function room(env) {
+  return env.ROOM.get(env.ROOM.idFromName("main"));
 }
 
 export async function currentUser(request, env) {
@@ -220,19 +221,19 @@ export async function handle(request, env) {
     }
     const result = await accounts(env).updateProfile(user.id, changes);
     if (result.error) return fail(result.error);
-    await room(env, "main").updateProfile(user.id, result.user.name, result.user.icon);
+    await room(env).updateProfile(user.id, result.user.name, result.user.icon);
     return json({ user: result.user });
   }
 
   if (path === "/api/me" && method === "DELETE") {
-    await room(env, user.isDemo ? "demo" : "main").kick(user.id);
+    await room(env).kick(user.id);
     await accounts(env).deleteUser(user.id);
     return json({ ok: true }, 200, { "set-cookie": clearCookie(url) });
   }
 
   // 自分のがんばり記録（本人だけが見られる）
   if (path === "/api/stats" && method === "GET") {
-    const stats = await room(env, user.isDemo ? "demo" : "main").stats(user.id);
+    const stats = await room(env).stats(user.id);
     return json(stats);
   }
 
@@ -264,14 +265,14 @@ export async function handle(request, env) {
     if (!(env.LIVEKIT_URL && env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET)) {
       return fail("音声はまだ設定されていません", 503);
     }
-    const kind = user.isDemo ? "demo" : "main";
+    if (user.isDemo) return fail("通話は、ログインすると使えます", 403);
     // 談話室にいる人だけに入室券を出す
-    const inLounge = await room(env, kind).isInArea(user.id, "lounge");
+    const inLounge = await room(env).isInArea(user.id, "lounge");
     if (!inLounge) return fail("談話室に入ってから参加してください", 403);
     const token = await livekitToken({
       apiKey: env.LIVEKIT_API_KEY,
       apiSecret: env.LIVEKIT_API_SECRET,
-      room: `yurumana-${kind}-lounge`,
+      room: "yurumana-main-lounge",
       identity: user.id,
       name: user.name,
     });
@@ -281,13 +282,12 @@ export async function handle(request, env) {
   if (path === "/ws") {
     if (request.headers.get("upgrade") !== "websocket") return fail("WebSocket で接続してください", 426);
     if (!sameOrigin(request, url)) return fail("このリクエストは受け付けられません", 403);
-    const kind = user.isDemo ? "demo" : "main";
     const headers = new Headers(request.headers);
     headers.set("x-user-id", user.id);
     headers.set("x-user-name", encodeURIComponent(user.name));
     headers.set("x-user-icon", user.icon);
-    headers.set("x-room-kind", kind);
-    return room(env, kind).fetch(new Request(request.url, { headers }));
+    headers.set("x-user-guest", user.isDemo ? "1" : "0");
+    return room(env).fetch(new Request(request.url, { headers }));
   }
 
   return fail("見つかりません", 404);

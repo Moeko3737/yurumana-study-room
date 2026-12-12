@@ -44,6 +44,7 @@ export class RoomView {
   constructor({ me, config, onRemoved }) {
     this.me = me;
     this.config = config;
+    this.guest = me.isDemo === true; // ゲスト：見るだけ（チャット・通話・目標・応援はログインが必要）
     this.onRemoved = onRemoved;
     this.members = new Map();
     this.avatars = new Map();
@@ -567,6 +568,7 @@ export class RoomView {
   sitAt(seat) {
     const me = this.members.get(this.me.id);
     this.send({ t: "sit", seat: seat.id });
+    if (this.guest) return;
     const area = areaInfo(seat.area);
     this.openGoalDialog({
       title: area.prompt || "今日はここで、何をしますか？",
@@ -634,6 +636,7 @@ export class RoomView {
     const me = this.members.get(this.me.id);
     const bar = $("#seat-bar");
     bar.hidden = !(me && me.seat);
+    $('[data-act="goal"]', bar).hidden = this.guest;
     if (me) $(".seat-goal", bar).textContent = me.goal ? `🎯 ${me.goal}` : "";
   }
 
@@ -656,7 +659,7 @@ export class RoomView {
     this.bannerHidden = false;
 
     // 談話室に入ったら音声につなぎ、出たら切る
-    if (this.config.voiceEnabled) {
+    if (this.config.voiceEnabled && !this.guest) {
       if (area === "lounge" && !this.voice.connected) {
         // サーバーが位置を受け取ってから入室券を頼む
         setTimeout(() => {
@@ -671,6 +674,7 @@ export class RoomView {
   }
 
   async toggleMic() {
+    if (this.guest) return toast("通話は、ログインすると使えます");
     if (this.myArea !== "lounge") return toast("マイクは☕談話室の中で使えます");
     if (!this.config.voiceEnabled) return toast("音声はまだ準備中です");
     if (this.voiceState !== "on") return toast("音声につながってから使えます");
@@ -720,7 +724,9 @@ export class RoomView {
 
     if (this.myArea === "lounge") {
       const box = h("div", "voice");
-      if (!this.config.voiceEnabled) {
+      if (this.guest) {
+        box.append(h("span", "voice-state", "🔇 通話とチャットは、ログインすると使えます"));
+      } else if (!this.config.voiceEnabled) {
         box.append(h("span", "voice-state", "🔇 音声はまだ準備中です。チャットで話せます。"));
       } else {
         const s = this.voiceState;
@@ -915,6 +921,20 @@ export class RoomView {
     this.renderChatTabs();
     const log = $(".chat-log");
     const ta = $(".chat-form textarea");
+    if (this.guest) {
+      ta.disabled = true;
+      ta.placeholder = "ログインすると書き込めます";
+      const li = h("li", "chat-empty chat-locked", "💬 チャットは、ログインした人だけが読んだり書いたりできます。\n");
+      const b = h("button", "btn btn-primary btn-small", "ログイン・登録する");
+      b.type = "button";
+      b.onclick = async () => {
+        await fetch("/api/me", { method: "DELETE" }).catch(() => {});
+        location.reload();
+      };
+      li.append(b);
+      log.replaceChildren(li);
+      return;
+    }
     const ch = this.currentChannel();
     ta.disabled = !ch;
     ta.placeholder = ch ? (MOBILE.matches ? "メッセージ" : "メッセージ（Enterで送信）") : "エリアに入ると書き込めます";
@@ -1089,6 +1109,7 @@ export class RoomView {
       btn.type = "button";
       btn.dataset.occ = o.occ;
       btn.setAttribute("aria-pressed", String(mine));
+      if (this.guest) btn.hidden = true;
       li.append(time, title, faces, btn);
       nodes.push(li);
     }
@@ -1158,7 +1179,7 @@ export class RoomView {
 
   // 応援ボタン（自分・目標なしの人には出さない）
   cheerButton(m, small = false) {
-    if (m.id === this.me.id || !m.goal) return null;
+    if (this.guest || m.id === this.me.id || !m.goal) return null;
     const done = (m.cheers || []).some((c) => c.uid === this.me.id);
     const b = h("button", `cheer ${small ? "cheer-small" : ""} ${done ? "is-done" : ""}`, done ? "📣 応援済み" : "📣 応援");
     b.type = "button";
@@ -1201,7 +1222,7 @@ export class RoomView {
     }
     const btn = $(".cheer-btn", d);
     const done = (m.cheers || []).some((c) => c.uid === this.me.id);
-    btn.hidden = !m.goal;
+    btn.hidden = !m.goal || this.guest;
     btn.disabled = done;
     btn.textContent = done ? "📣 応援しました！" : "📣 応援する";
     btn.onclick = () => this.send({ t: "cheer", to: m.id });

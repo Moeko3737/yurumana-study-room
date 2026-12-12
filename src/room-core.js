@@ -2,7 +2,10 @@
 // WebSocket の「休止（Hibernation）」に対応するため、各参加者の状態は接続ごとの attachment に持たせ、
 // 部屋が眠って起きたあとでも ctx.getWebSockets() から全員を復元できるようにしている。
 
-import { applyAction, newMember, publicMember, restoreMember, DEMO_NPCS } from "./room-logic.js";
+import { applyAction, newMember, publicMember, restoreMember } from "./room-logic.js";
+
+// ゲスト（ログインしていない見学の人）にはできないこと
+const GUEST_BLOCKED = { chat: "チャット", goal: "今日やることを書く", cheer: "応援", attend: "「見る」", mic: "通話" };
 import { CHANNELS } from "../public/js/layout.js";
 import { isValidOcc, tokyoDate } from "../public/js/live.js";
 import { LIVE_CLASSES } from "./live-schedule.js";
@@ -64,10 +67,8 @@ export class RoomCore {
     });
   }
 
-  members(kind) {
-    const list = this.sockets().map((ws) => ws.deserializeAttachment().member);
-    if (kind === "demo") list.push(...DEMO_NPCS);
-    return list;
+  members() {
+    return this.sockets().map((ws) => ws.deserializeAttachment().member);
   }
 
   // 画面に送る形。今の目標への応援もつける
@@ -131,7 +132,7 @@ export class RoomCore {
 
   cheer(ws, member, msg) {
     if (typeof msg.to !== "string" || msg.to === member.id) return;
-    const target = this.members(ws.deserializeAttachment().kind).find((m) => m.id === msg.to);
+    const target = this.members().find((m) => m.id === msg.to);
     if (!target || !target.goal) return this.send(ws, { t: "error", message: "目標を書いている人だけ応援できます" });
     const sql = this.ctx.storage.sql;
     const before = sql.exec("SELECT COUNT(*) AS n FROM cheer WHERE target = ? AND goal = ? AND uid = ?", target.id, target.goal, member.id).one().n;
@@ -158,6 +159,17 @@ export class RoomCore {
       ws.send(JSON.stringify(data));
     } catch {
       // 切れかけの接続には送れないことがある。気にせず続ける
+    }
+  }
+
+  // ログインした人にだけ送る（チャットはゲストに見せない）
+  broadcastMembersOnly(data) {
+    const text = JSON.stringify(data);
+    for (const ws of this.sockets()) {
+      if (ws.deserializeAttachment().guest) continue;
+      try {
+        ws.send(text);
+      } catch {}
     }
   }
 
@@ -188,8 +200,8 @@ export class RoomCore {
     return out;
   }
 
-  // 新しい接続を受け入れる。profile = { id, name, icon }, kind = "main" | "demo"
-  accept(ws, profile, kind) {
+  // 新しい接続を受け入れる。profile = { id, name, icon, guest }
+  accept(ws, profile) {
     // 同じ人の古い接続があれば、置き換える
     for (const old of this.ctx.getWebSockets(profile.id)) {
       const a = old.deserializeAttachment();
@@ -203,16 +215,17 @@ export class RoomCore {
     this.ctx.acceptWebSocket(ws, [profile.id]);
     // 人が来たので、チャットを消す予定は取りやめ
     this.ctx.storage.deleteAlarm?.();
-    const member = newMember(profile, this.sockets().length);
+    const guest = profile.guest === true;
+    const member = { ...newMember(profile, this.sockets().length), ...(guest ? { guest: true } : {}) };
     // fresh: 入ったばかり。最初のメッセージでだけ「元の場所に戻す」を受け付ける
-    ws.serializeAttachment({ member, kind, connId: crypto.randomUUID(), fresh: true });
+    ws.serializeAttachment({ member, guest, connId: crypto.randomUUID(), fresh: true });
 
     this.send(ws, {
       t: "welcome",
       you: member.id,
-      kind,
-      members: this.members(kind).map((m) => this.pub(m)),
-      chat: this.chatHistory(),
+      guest,
+      members: this.members().map((m) => this.pub(m)),
+      chat: guest ? {} : this.chatHistory(),
       attend: this.attendList(),
     });
     this.broadcast({ t: "join", member: this.pub(member) }, ws);
@@ -261,13 +274,18 @@ export class RoomCore {
     } catch {
       return this.send(ws, { t: "error", message: "メッセージを読み取れませんでした" });
     }
+    // ゲストにはできないこと
+    if (att.guest && msg && GUEST_BLOCKED[msg.t]) {
+      return this.send(ws, { t: "error", message: `${GUEST_BLOCKED[msg.t]}は、ログインすると使えます` });
+    }
+    if (att.guest && msg && msg.goal !== undefined) delete msg.goal; // 座るときの目標も書けない
     if (msg && msg.t === "attend") return this.attend(ws, att.member, msg);
     if (msg && msg.t === "cheer") return this.cheer(ws, att.member, msg);
 
     if (msg && msg.t === "restore") {
       if (!att.fresh) return;
       const occupied = new Set(
-        this.members(att.kind)
+        this.members()
           .filter((m) => m.id !== att.member.id && m.seat)
           .map((m) => m.seat)
       );
@@ -284,7 +302,7 @@ export class RoomCore {
     }
 
     const occupied = new Set(
-      this.members(att.kind)
+      this.members()
         .filter((m) => m.id !== att.member.id && m.seat)
         .map((m) => m.seat)
     );
@@ -314,7 +332,7 @@ export class RoomCore {
       );
       const id = sql.exec("SELECT last_insert_rowid() AS id").one().id;
       sql.exec("DELETE FROM chat WHERE ts < ?", ts - CHAT_KEEP_MS);
-      this.broadcast({
+      this.broadcastMembersOnly({
         t: "chat",
         msg: { id, ch: result.chat.ch, uid: m.id, name: m.name, icon: m.icon, text: result.chat.text, ts },
       });

@@ -166,17 +166,6 @@ test("部屋：同じ人が別の端末で入り直すと、古い接続だけ�
   assert.equal(b2.sent[0].members.filter((m) => m.id === "u-bob").length, 1);
 });
 
-test("デモ部屋には架空の参加者がいて、その席には座れない", () => {
-  const ctx = fakeRoomCtx();
-  const room = new RoomCore(ctx);
-  const a = new FakeSocket();
-  room.accept(a, alice, "demo");
-  const npcs = a.sent[0].members.filter((m) => m.npc);
-  assert.equal(npcs.length, 4);
-  room.message(a, JSON.stringify({ t: "sit", seat: npcs[0].seat, goal: "" }));
-  assert.equal(a.last().t, "error");
-});
-
 test("アカウント：登録・ログイン・セッション・プロフィール変更・削除", async () => {
   const store = new AccountsStore(fakeSql());
   const icon = { type: "image/jpeg", bytes: new Uint8Array([1, 2, 3]).buffer };
@@ -436,15 +425,6 @@ test("応援：目標に1人1回。本人に届き、目標を変えるとリセ
   assert.equal(a.last("update").member.cheers.length, 0);
 });
 
-test("応援：デモ部屋の架空の人にも押せる", () => {
-  const ctx = fakeRoomCtx();
-  const room = new RoomCore(ctx);
-  const a = new FakeSocket();
-  room.accept(a, alice, "demo");
-  room.message(a, JSON.stringify({ t: "cheer", to: "npc-1" }));
-  assert.equal(a.last("update").member.cheers[0].uid, "u-alice");
-});
-
 test("チャット：誰もいなくなって3時間たったら消える。その前に人が来たら消えない", () => {
   const ctx = fakeRoomCtx();
   const room = new RoomCore(ctx);
@@ -486,4 +466,45 @@ test("4Qの時間割：全49回。年末年始は休み、どの回にもテー�
   for (const o of all) assert.ok(o.cls.sessions?.[o.date], `${o.date} ${o.cls.title} のテーマがない`);
   assert.equal(all.at(-1).date, "2027-02-09");
   assert.equal(occurrences(LIVE_CLASSES, new Date("2027-02-10T00:00:00Z"), 30).length, 0); // 4Qが終わったら出ない
+});
+
+const guest = { id: "demo-g1", name: "ゲストさん", icon: "/demo-icons/5.svg", guest: true };
+
+test("ゲスト：同じ部屋に入って歩いたり座ったりできるが、チャット・目標・応援・通話はできない", () => {
+  const ctx = fakeRoomCtx();
+  const room = new RoomCore(ctx);
+  const a = new FakeSocket();
+  const g = new FakeSocket();
+  room.accept(a, alice, "main");
+  room.message(a, JSON.stringify({ t: "chat", ch: "all", text: "ひみつの話" }));
+  room.message(a, JSON.stringify({ t: "goal", goal: "レポート" }));
+  room.accept(g, guest);
+
+  const welcome = g.sent[0];
+  assert.equal(welcome.guest, true);
+  assert.deepEqual(welcome.chat, {}); // チャットの履歴は届かない
+  assert.equal(welcome.members.find((m) => m.id === "u-alice").goal, "レポート"); // 様子は見える
+  assert.equal(a.last("join").member.guest, true); // みんなからはゲストと分かる
+
+  for (const msg of [
+    { t: "chat", ch: "all", text: "こんにちは" },
+    { t: "goal", goal: "なにか" },
+    { t: "cheer", to: "u-alice" },
+    { t: "mic", on: true },
+  ]) {
+    room.message(g, JSON.stringify(msg));
+    assert.match(g.last().message, /ログインすると/);
+  }
+  // 歩いて座れる（座るときに目標を書こうとしても入らない）
+  for (const [x, y] of [[600, 185], [300, 185], [300, 100]]) room.message(g, JSON.stringify({ t: "move", x, y }));
+  room.message(g, JSON.stringify({ t: "sit", seat: "booth-3", goal: "こっそり" }));
+  const seated = room.members().find((m) => m.id === "demo-g1");
+  assert.equal(seated.seat, "booth-3");
+  assert.equal(seated.goal, "");
+
+  // ほかの人のチャットもゲストには届かない
+  const before = g.sent.filter((m) => m.t === "chat").length;
+  room.message(a, JSON.stringify({ t: "chat", ch: "all", text: "またね" }));
+  assert.equal(g.sent.filter((m) => m.t === "chat").length, before);
+  assert.equal(a.last("chat").msg.text, "またね");
 });

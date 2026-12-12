@@ -103,8 +103,9 @@ function targetRect(target) {
 }
 
 export class Tutorial {
-  constructor({ onDone }) {
+  constructor({ onDone, guest = false }) {
     this.onDone = onDone;
+    this.guest = guest;
     this.el = $("#tutorial");
     this.ring = $(".tutorial-ring", this.el);
     this.card = $(".tutorial-card", this.el);
@@ -125,6 +126,18 @@ export class Tutorial {
 
   start() {
     this.list = steps();
+    if (this.guest) {
+      // ゲストは、最後の「話したくなったら」を、ログインの案内に差し替える
+      this.list = [
+        ...this.list.slice(0, -1),
+        {
+          target: phone() ? "#dock" : ".chat",
+          pad: 4,
+          title: "ゲストさんへ",
+          body: "ゲストさんは、部屋を歩いたり座ったりして、みんなの様子を見られます。チャット・通話・今日やること・応援は、Google アカウントなどでログインすると使えます。",
+        },
+      ];
+    }
     this.el.hidden = false;
     this.go(0);
     $('[data-act="next"]', this.el).focus();
