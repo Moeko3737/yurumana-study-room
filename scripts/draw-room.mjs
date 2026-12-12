@@ -392,9 +392,6 @@ add(`<rect x="880" y="424" width="52" height="30" rx="4" fill="${C.wall}" stroke
 add(plant(730, 604, 14) + plant(962, 604, 14));
 
 // --- 通路 ---
-add(`<rect x="${ENTRANCE.x - 58}" y="${ENTRANCE.y - 20}" width="116" height="40" rx="20" fill="${C.sageLight}" stroke="${C.sage}" stroke-width="2"/>`);
-add(sprout(ENTRANCE.x - 32, ENTRANCE.y + 2, 0.8));
-add(`<text x="${ENTRANCE.x + 8}" y="${ENTRANCE.y + 6}" text-anchor="middle" font-size="15" font-weight="800" fill="#5f8650" font-family="'Hiragino Maru Gothic ProN','Zen Maru Gothic',sans-serif">ゆるまな</text>`);
 add(plant(600, 300, 14) + plant(600, 40, 14) + plant(405, 380, 13));
 
 

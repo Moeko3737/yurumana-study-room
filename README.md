@@ -151,6 +151,13 @@ npx wrangler secret put INVITE_CODE
 - 企画・体験設計：えぐちもえこ
 - 実装：Claude（Anthropic）。使用したAIと利用箇所は [AI_USAGE.md](AI_USAGE.md) にまとめています。
 
+## アイコンの枠
+
+- 自習室に入ると「はじめての芽」の枠をプレゼント。
+- 期間限定の枠もあります（例：12/14〜12/24 に3日勉強すると「クリスマス」の枠。1日1分以上座った日を数えます）。
+- プロフィール画面で付け替えられます（「なし」も選べます）。枠の絵は ChatGPT で作成。
+- 枠の追加は `public/js/frames.js` に1行足して、画像を `public/img/frames/` に置くだけ。
+
 ## お問い合わせ
 
 運営：もえこ（[Slack DM](https://zen-student.slack.com/team/U08G31WDFQD) ／ ZEN大学の学生用 Slack に入っている方が開けます）

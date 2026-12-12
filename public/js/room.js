@@ -8,6 +8,23 @@ import { findPath, isFree, crossesWall } from "./walls.js";
 import { soundSetting, setSoundSetting, unlockAudio, chime } from "./notify.js";
 import { pomoPhase, mmss } from "./pomodoro.js";
 import { Bgm, BGM_KINDS, bgmSetting, setBgmSetting } from "./bgm.js";
+import { FRAMES, frameInfo } from "./frames.js";
+
+// アイコンに枠を重ねる（wrap は .face-wrap）
+export function applyFrame(wrap, id) {
+  if (!wrap) return;
+  const f = id && frameInfo(id);
+  let img = wrap.querySelector(".frame");
+  if (!f) return img?.remove();
+  if (!img) {
+    img = document.createElement("img");
+    img.className = "frame";
+    img.alt = "";
+    img.draggable = false;
+    wrap.append(img);
+  }
+  if (img.getAttribute("src") !== f.src) img.src = f.src;
+}
 import { loadStats, renderStats, share, fmt } from "./stats.js";
 
 const IDLE_ASK_MS = 2 * 60 * 60 * 1000; // 座ったまま2時間なにも触らなかったら「まだいる？」
@@ -55,6 +72,7 @@ export class RoomView {
     this.unread = 0;
     this.myArea = null;
     this.pomoSlot = null; // ポモドーロの今のコマ（切り替わりを見つける）
+    this.frames = []; // 自分が持っている枠
     this.bgm = new Bgm();
     this.keys = new Set();
     this.lastLocalMove = 0;
@@ -306,6 +324,7 @@ export class RoomView {
         for (const m of data.members) this.upsert(m, true);
         this.chats = data.chat || {};
         this.attend = data.attend || {};
+        this.frames = data.frames || [];
         this.renderChat();
         this.renderPeople();
         this.renderSeats();
@@ -362,6 +381,10 @@ export class RoomView {
         if (this.myArea === "live") this.renderBanner();
         break;
       }
+      case "frames":
+        this.frames = data.frames || [];
+        for (const id of data.gifts || []) this.showGift(id);
+        break;
       case "error": {
         toast(data.message);
         // 席に座れなかったときなどは、サーバーの状態に戻す
@@ -394,7 +417,9 @@ export class RoomView {
       const img = h("img", "face");
       img.alt = "";
       img.draggable = false;
-      body.append(h("div", "goal"), img, h("div", "name"));
+      const wrap = h("span", "face-wrap");
+      wrap.append(img);
+      body.append(h("div", "goal"), wrap, h("div", "name"));
       el.append(body);
       this.room.append(el);
       this.avatars.set(m.id, el);
@@ -402,6 +427,7 @@ export class RoomView {
     }
     const img = $(".face", el);
     if (img.getAttribute("src") !== m.icon) img.src = m.icon;
+    applyFrame($(".face-wrap", el), m.frame);
     $(".name", el).textContent = m.name;
     const goalEl = $(".goal", el);
     goalEl.textContent = m.goal || "";
@@ -873,6 +899,76 @@ export class RoomView {
     return row;
   }
 
+  // ---------- アイコンの枠 ----------
+  myFrame() {
+    return this.members.get(this.me.id)?.frame || null;
+  }
+
+  wearFrame(id) {
+    this.send({ t: "frame", id: id || null });
+  }
+
+  showGift(id) {
+    const f = frameInfo(id);
+    if (!f) return;
+    const d = $("#gift-dialog");
+    // チュートリアルやほかのダイアログが出ているときは、終わってから出す
+    if (document.querySelector("dialog[open]") || !$("#tutorial").hidden) {
+      if (!this.destroyed) setTimeout(() => this.showGift(id), 1000);
+      return;
+    }
+    $(".gift-face img:not(.frame)", d).src = this.me.icon;
+    applyFrame($(".gift-face", d), id);
+    $(".gift-name", d).textContent = `「${f.name}」の枠`;
+    $(".gift-how", d).textContent = f.id === "starter" ? "自習室へようこそ！ はじめての枠をどうぞ🌱" : `${f.how.replace("ともらえます", "")}、おめでとう！`;
+    d.onclose = () => {
+      if (d.returnValue === "wear") {
+        this.wearFrame(id);
+        toast(`「${f.name}」の枠をつけました`);
+      }
+      const next = (this.giftQueue || []).shift();
+      if (next) setTimeout(() => this.showGift(next), 300);
+    };
+    d.showModal();
+  }
+
+  // プロフィール画面の枠えらび（app.js から呼ぶ）
+  renderFramePicker(box, previewWrap) {
+    box.replaceChildren();
+    if (this.guest) return;
+    box.append(h("p", "frame-pick-title", "アイコンの枠"));
+    const list = h("div", "frame-list");
+    const current = this.myFrame();
+    const item = (id, label, owned, how) => {
+      const b = h("button", `frame-opt ${current === id ? "is-on" : ""} ${owned ? "" : "is-locked"}`);
+      b.type = "button";
+      const face = h("span", "face-wrap small");
+      const img = h("img");
+      img.src = this.me.icon;
+      img.alt = "";
+      face.append(img);
+      applyFrame(face, id);
+      b.append(face, h("span", "frame-opt-name", owned ? label : `🔒 ${label}`));
+      b.title = owned ? label : how;
+      b.setAttribute("aria-pressed", String(current === id));
+      b.onclick = () => {
+        if (!owned) return toast(how, 4500);
+        this.wearFrame(id);
+        applyFrame(previewWrap, id);
+        for (const o of list.children) o.classList.toggle("is-on", o === b);
+      };
+      return b;
+    };
+    list.append(item(null, "なし", true, ""));
+    for (const f of FRAMES) {
+      const owned = this.frames.includes(f.id);
+      // 期間限定でまだ持っていない枠は、期間が終わったら一覧に出さない
+      if (!owned && f.window && new Date().toISOString().slice(0, 10) > f.window.until) continue;
+      list.append(item(f.id, f.name, owned, f.how));
+    }
+    box.append(list);
+  }
+
   // ---------- 参加者一覧 ----------
   renderPeople() {
     const list = $("#people-list");
@@ -889,9 +985,12 @@ export class RoomView {
         const b = h("div", `person ${m.id === this.me.id ? "is-me" : ""}`);
         b.setAttribute("role", "button");
         b.tabIndex = 0;
-        const img = h("img");
-        img.src = m.icon;
-        img.alt = "";
+        const img = h("span", "face-wrap small");
+        const face = h("img");
+        face.src = m.icon;
+        face.alt = "";
+        img.append(face);
+        applyFrame(img, m.frame);
         const a = areaInfo(m.area);
         const seat = m.seat && SEATS.find((s) => s.id === m.seat);
         const where = seat?.booth ? `${a.emoji} ブース${seat.booth}で視聴中` : `${a.emoji} ${a.short || a.name}${m.seat ? "・着席中" : ""}`;
@@ -1357,7 +1456,8 @@ export class RoomView {
 
   fillMember(m) {
     const d = $("#member-dialog");
-    $(".member-head img", d).src = m.icon;
+    $(".member-head .face-wrap img:not(.frame)", d).src = m.icon;
+    applyFrame($(".member-head .face-wrap", d), m.frame);
     $(".dialog-title", d).textContent = m.name;
     const a = areaInfo(m.area);
     const seat = m.seat && SEATS.find((s) => s.id === m.seat);

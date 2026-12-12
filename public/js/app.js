@@ -1,7 +1,7 @@
 // 画面の入口：ログイン・登録・デモ入室・プロフィール。部屋の中の処理は room.js。
 
 import { fileToIcon } from "./image.js";
-import { RoomView } from "./room.js";
+import { RoomView, applyFrame } from "./room.js";
 import { Tutorial } from "./tutorial.js";
 import { api, toast } from "./util.js";
 import { loadStats, todayBlock, share } from "./stats.js";
@@ -234,6 +234,8 @@ function initProfile() {
     err.textContent = "";
     dialog.classList.toggle("is-demo", me.isDemo);
     $(".icon-preview", dialog).src = me.icon;
+    applyFrame($(".icon-pick .face-wrap", dialog), state.room?.myFrame());
+    if (state.room) state.room.renderFramePicker($(".frame-pick", dialog), $(".icon-pick .face-wrap", dialog));
     form.elements.name.value = me.name;
     // ログイン方法
     const method = $(".login-method", dialog);

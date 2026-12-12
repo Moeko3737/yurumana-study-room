@@ -18,16 +18,16 @@
   <main id="auth" class="auth" hidden>
     <div class="auth-card">
       <img class="auth-mochi" src="/img/manamocchi-wave.png" alt="手をふるまなもっち">
-      <h1 class="logo"><small>学習交流サークル</small>ゆるまな<img src="/img/sprout.svg" alt="" width="32" height="24"><span>自習室</span></h1>
+      <h1 class="logo"><small>学習交流サークル</small>ゆるまな<img src="/img/sprout.svg" alt="" width="32" height="24"><span>自習室</span><em class="beta">β版</em></h1>
       <p class="lead">一緒に、ちょっとずつ、進んでいこう。<br><span>知っている人の気配を感じながら、それぞれ好きなことをする部屋です。</span></p>
 
       <a class="btn btn-google btn-wide google-btn" href="/api/auth/google/start" hidden>Google アカウントでログイン</a>
       <p class="tiny google-note" hidden>はじめての人も、ここから登録できます（パスワードはいりません）。</p>
 
       <button id="demo-btn" class="btn btn-ghost btn-wide" type="button">
-        👀 ゲストとしてのぞく（審査員の方もこちら）
+        👀 ゲストとしてのぞく
       </button>
-      <p class="tiny">「ゲストさん」として部屋に入り、みんなの様子を見られます。チャットや通話にはログインが必要です。</p>
+      <p class="tiny">審査員の方もこちらから。「ゲストさん」として部屋に入り、みんなの様子を見られます（チャットや通話にはログインが必要です）。</p>
 
       <div class="tabs" role="tablist">
         <button class="tab is-active" role="tab" aria-selected="true" data-tab="login" type="button">ログイン</button>
@@ -49,7 +49,7 @@
           <img class="icon-preview" alt="" src="/img/icon-placeholder.svg">
           <label class="btn btn-ghost">画像をえらぶ<input name="iconFile" type="file" accept="image/*" hidden></label>
         </div>
-        <label>表示名<input name="name" maxlength="30" required placeholder="例：もえこ"></label>
+        <label>表示名<input name="name" maxlength="30" required placeholder="例：Slack太郎"></label>
         <label>ログインID<span class="hint">半角英数字と _ - で3〜20文字</span><input name="loginId" autocomplete="username" pattern="[A-Za-z0-9_\-]{3,20}" required></label>
         <label>パスワード<span class="hint">8文字以上</span><input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
         <label class="invite" hidden>招待コード<input name="inviteCode" autocomplete="off"></label>
@@ -57,6 +57,7 @@
         <p class="form-error" role="alert"></p>
         <button class="btn btn-primary btn-wide" type="submit">登録して入室する</button>
       </form>
+      <p class="beta-note">🧪 いまは<b>β版</b>として試しに動かしています。不具合や「こうしてほしい」があれば、気軽に教えてください！</p>
       <p class="auth-foot"><a href="/privacy.html">プライバシーポリシー</a> ・ <a href="https://zen-student.slack.com/team/U08G31WDFQD" data-slack-dm target="_blank" rel="noopener">お問い合わせ（もえこの Slack DM）</a></p>
 
       <!-- Google で確認できたあと：表示名とアイコンの登録 -->
@@ -66,7 +67,7 @@
           <img class="icon-preview" alt="" src="/img/icon-placeholder.svg">
           <label class="btn btn-ghost">画像をえらぶ<input name="iconFile" type="file" accept="image/*" hidden></label>
         </div>
-        <label>表示名<input name="name" maxlength="30" required placeholder="例：もえこ"></label>
+        <label>表示名<input name="name" maxlength="30" required placeholder="例：Slack太郎"></label>
         <label class="invite" hidden>招待コード<input name="inviteCode" autocomplete="off"></label>
         <p class="privacy">🔒 Google からは、本人を見分けるための番号だけを受け取ります（メールアドレスや本名は受け取りません）。表示名・アイコン・今日やることは、自習室に入っている人（ゲストさんをふくむ）に見えます。チャットはログインした人だけが読めます。あとから変更・削除できます。</p>
         <p class="form-error" role="alert"></p>
@@ -78,7 +79,7 @@
   <!-- 自習室 -->
   <div id="app" class="app" hidden>
     <header class="topbar">
-      <div class="brand">ゆるまな<img src="/img/sprout.svg" alt="" width="22" height="17"><span>自習室</span><em id="demo-badge" class="badge" hidden>ゲスト</em></div>
+      <div class="brand">ゆるまな<img src="/img/sprout.svg" alt="" width="22" height="17"><span>自習室</span><em class="beta" title="β版：いまは試しに動かしている段階です">β</em><em id="demo-badge" class="badge" hidden>ゲスト</em></div>
       <div class="top-actions">
         <button id="help-btn" class="icon-btn" type="button" title="使い方" aria-label="使い方">？</button>
         <button id="stats-btn" class="icon-btn stats-btn" type="button" title="きろく" aria-label="がんばりのきろく">📊</button>
@@ -187,13 +188,28 @@
   <!-- ほかの人のカード（アイコンを押したとき） -->
   <dialog id="member-dialog" class="dialog member-card">
     <form method="dialog" class="form">
-      <div class="member-head"><img alt=""><div><h2 class="dialog-title"></h2><p class="hint member-where"></p></div></div>
+      <div class="member-head"><span class="face-wrap mid"><img alt=""></span><div><h2 class="dialog-title"></h2><p class="hint member-where"></p></div></div>
       <p class="member-goal"></p>
       <div class="member-cheers"></div>
       <div class="dialog-actions">
         <button class="btn btn-ghost" value="close" type="submit">閉じる</button>
         <button class="btn btn-primary cheer-btn" type="button">📣 応援する</button>
       </div>
+    </form>
+  </dialog>
+
+  <!-- アイコンの枠をもらったとき -->
+  <dialog id="gift-dialog" class="dialog gift">
+    <form method="dialog" class="form">
+      <p class="gift-kicker">🎁 プレゼント！</p>
+      <span class="face-wrap big gift-face"><img alt=""></span>
+      <h2 class="dialog-title gift-name"></h2>
+      <p class="hint gift-how"></p>
+      <div class="dialog-actions">
+        <button class="btn btn-ghost" value="later" type="submit">あとで</button>
+        <button class="btn btn-primary" value="wear" type="submit">つけてみる</button>
+      </div>
+      <p class="hint gift-note">枠はいつでも、右上のアイコン →「プロフィール」で付け替えられます。</p>
     </form>
   </dialog>
 
@@ -227,10 +243,11 @@
     <form method="dialog" class="form">
       <h2 class="dialog-title">プロフィール</h2>
       <div class="icon-pick">
-        <img class="icon-preview" alt="">
+        <span class="face-wrap big"><img class="icon-preview" alt=""></span>
         <label class="btn btn-ghost edit-only">画像を変える<input name="iconFile" type="file" accept="image/*" hidden></label>
       </div>
       <label class="edit-only">表示名<input name="name" maxlength="30"></label>
+      <div class="frame-pick edit-only"></div>
       <div class="login-method edit-only"></div>
       <p class="demo-only hint">ゲストさんとして入っています。見学を終えると、このゲスト用プロフィールは消えます。</p>
       <p class="privacy edit-only">表示名とアイコンは、自習室に入っている人に見えます。</p>

@@ -5,11 +5,12 @@
 import { applyAction, newMember, publicMember, restoreMember } from "./room-logic.js";
 
 // ゲスト（ログインしていない見学の人）にはできないこと
-const GUEST_BLOCKED = { chat: "チャット", goal: "今日やることを書く", cheer: "応援", attend: "「見る」", mic: "通話" };
+const GUEST_BLOCKED = { chat: "チャット", goal: "今日やることを書く", cheer: "応援", attend: "「見る」", mic: "通話", frame: "アイコンの枠" };
 import { CHANNELS } from "../public/js/layout.js";
 import { isValidOcc, tokyoDate } from "../public/js/live.js";
 import { LIVE_CLASSES } from "./live-schedule.js";
-import { splitByDay, summarize } from "./study-log.js";
+import { FRAMES, frameInfo } from "../public/js/frames.js";
+import { MIN_DAY_SEC, splitByDay, summarize } from "./study-log.js";
 
 const STATS_DAYS = 400; // 記録は1年ちょっと残す
 
@@ -47,6 +48,17 @@ export class RoomCore {
       icon TEXT NOT NULL,
       ts INTEGER NOT NULL,
       PRIMARY KEY (target, goal, uid)
+    )`);
+    // アイコンの枠：もらった枠と、いま付けている枠
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS frames (
+      uid TEXT NOT NULL,
+      frame TEXT NOT NULL,
+      ts INTEGER NOT NULL,
+      PRIMARY KEY (uid, frame)
+    )`);
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS frame_sel (
+      uid TEXT PRIMARY KEY,
+      frame TEXT NOT NULL
     )`);
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS chat (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -105,6 +117,7 @@ export class RoomCore {
     if (prev.seat && prev.seat !== next.seat) {
       const sec = this.logSit(prev, now);
       if (sec >= 60) this.send(ws, { t: "stood", sec, area: prev.area });
+      this.checkFrames(ws, prev); // 勉強した日数でもらえる枠
       next = { ...next, sitAt: null };
     }
     if (next.seat && next.seat !== prev.seat) next = { ...next, sitAt: now };
@@ -216,7 +229,10 @@ export class RoomCore {
     // 人が来たので、チャットを消す予定は取りやめ
     this.ctx.storage.deleteAlarm?.();
     const guest = profile.guest === true;
-    const member = { ...newMember(profile, this.sockets().length), ...(guest ? { guest: true } : {}) };
+    const member = {
+      ...newMember(profile, this.sockets().length),
+      ...(guest ? { guest: true } : { frame: this.selectedFrame(profile.id) }),
+    };
     // fresh: 入ったばかり。最初のメッセージでだけ「元の場所に戻す」を受け付ける
     ws.serializeAttachment({ member, guest, connId: crypto.randomUUID(), fresh: true });
 
@@ -227,8 +243,78 @@ export class RoomCore {
       members: this.members().map((m) => this.pub(m)),
       chat: guest ? {} : this.chatHistory(),
       attend: this.attendList(),
+      frames: guest ? [] : this.ownedFrames(member.id),
     });
     this.broadcast({ t: "join", member: this.pub(member) }, ws);
+    this.checkFrames(ws, member); // はじめての枠など
+  }
+
+  // ---------- アイコンの枠 ----------
+  ownedFrames(uid) {
+    return this.ctx.storage.sql
+      .exec("SELECT frame FROM frames WHERE uid = ? ORDER BY ts", uid)
+      .toArray()
+      .map((r) => r.frame)
+      .filter((id) => frameInfo(id));
+  }
+
+  // 条件を満たした枠をプレゼントする。新しくもらえた枠の id を返す
+  grantFrames(uid, now = Date.now()) {
+    const sql = this.ctx.storage.sql;
+    const owned = new Set(this.ownedFrames(uid));
+    const fresh = [];
+    for (const f of FRAMES) {
+      if (owned.has(f.id)) continue;
+      let ok = !f.window;
+      if (f.window) {
+        const days = sql
+          .exec(
+            `SELECT date FROM study_log WHERE uid = ? AND date BETWEEN ? AND ?
+             GROUP BY date HAVING SUM(sec) >= ?`,
+            uid,
+            f.window.from,
+            f.window.until,
+            MIN_DAY_SEC
+          )
+          .toArray().length;
+        ok = days >= f.window.days;
+      }
+      if (ok) {
+        sql.exec("INSERT OR IGNORE INTO frames (uid, frame, ts) VALUES (?, ?, ?)", uid, f.id, now);
+        fresh.push(f.id);
+      }
+    }
+    return fresh;
+  }
+
+  // もらえた枠があれば、本人に知らせる
+  checkFrames(ws, member) {
+    if (member.guest) return;
+    const fresh = this.grantFrames(member.id);
+    if (fresh.length) this.send(ws, { t: "frames", frames: this.ownedFrames(member.id), gifts: fresh });
+  }
+
+  setFrame(ws, att, msg) {
+    const id = msg.id ? String(msg.id) : null;
+    if (id && !this.ownedFrames(att.member.id).includes(id)) {
+      return this.send(ws, { t: "error", message: "その枠はまだ持っていません" });
+    }
+    const sql = this.ctx.storage.sql;
+    if (id) {
+      sql.exec(
+        "INSERT INTO frame_sel (uid, frame) VALUES (?, ?) ON CONFLICT(uid) DO UPDATE SET frame = excluded.frame",
+        att.member.id,
+        id
+      );
+    } else sql.exec("DELETE FROM frame_sel WHERE uid = ?", att.member.id);
+    const member = { ...att.member, frame: id };
+    ws.serializeAttachment({ ...att, member });
+    this.broadcast({ t: "update", member: this.pub(member) });
+  }
+
+  selectedFrame(uid) {
+    const r = this.ctx.storage.sql.exec("SELECT frame FROM frame_sel WHERE uid = ?", uid).toArray()[0];
+    return r && this.ownedFrames(uid).includes(r.frame) ? r.frame : null;
   }
 
   // 昨日より前の「見る」は片づける
@@ -281,6 +367,7 @@ export class RoomCore {
     if (att.guest && msg && msg.goal !== undefined) delete msg.goal; // 座るときの目標も書けない
     if (msg && msg.t === "attend") return this.attend(ws, att.member, msg);
     if (msg && msg.t === "cheer") return this.cheer(ws, att.member, msg);
+    if (msg && msg.t === "frame") return this.setFrame(ws, att, msg);
 
     if (msg && msg.t === "restore") {
       if (!att.fresh) return;
@@ -377,6 +464,8 @@ export class RoomCore {
     this.ctx.storage.sql.exec("DELETE FROM attend WHERE uid = ?", userId);
     this.ctx.storage.sql.exec("DELETE FROM study_log WHERE uid = ?", userId);
     this.ctx.storage.sql.exec("DELETE FROM cheer WHERE uid = ? OR target = ?", userId, userId);
+    this.ctx.storage.sql.exec("DELETE FROM frames WHERE uid = ?", userId);
+    this.ctx.storage.sql.exec("DELETE FROM frame_sel WHERE uid = ?", userId);
     this.broadcast({ t: "purge", uid: userId });
   }
 

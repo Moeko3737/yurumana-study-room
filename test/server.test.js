@@ -519,3 +519,47 @@ test("ポモドーロ：毎時00分と30分に集中がはじまり、25分で�
   assert.equal(pomoPhase(at("13:57:30")).kind, "break");
   assert.notEqual(pomoPhase(at("13:00:00")).slot, pomoPhase(at("13:30:00")).slot);
 });
+
+test("アイコンの枠：入るとはじめての枠がもらえて付け替えられる。期間中に3日勉強でクリスマス枠", () => {
+  const ctx = fakeRoomCtx();
+  const room = new RoomCore(ctx);
+  const a = new FakeSocket();
+  room.accept(a, alice);
+  assert.deepEqual(a.sent[0].frames, []);
+  const gift = a.last("frames");
+  assert.deepEqual(gift.gifts, ["starter"]);
+  assert.deepEqual(gift.frames, ["starter"]);
+
+  // 持っていない枠は付けられない
+  room.message(a, JSON.stringify({ t: "frame", id: "christmas" }));
+  assert.match(a.last("error").message, /まだ持っていません/);
+  const b = new FakeSocket();
+  room.accept(b, bob);
+  room.message(a, JSON.stringify({ t: "frame", id: "starter" }));
+  assert.equal(b.last("update").member.frame, "starter");
+
+  // 入り直しても、付けた枠のまま。2回目はプレゼントされない
+  room.close(a);
+  const a2 = new FakeSocket();
+  room.accept(a2, alice);
+  assert.equal(a2.sent[0].members.find((m) => m.id === "u-alice").frame, "starter");
+  assert.equal(a2.last("frames"), undefined);
+
+  // 期間中に3日（1日1分以上）座ったら、クリスマス枠
+  const sql = ctx.storage.sql;
+  for (const [date, sec] of [["2026-12-14", 600], ["2026-12-15", 30], ["2026-12-20", 120]]) {
+    sql.exec("INSERT INTO study_log (uid, date, area, sec) VALUES (?, ?, 'study', ?)", "u-alice", date, sec);
+  }
+  assert.deepEqual(room.grantFrames("u-alice"), []); // 12/15 は30秒なので数えない
+  sql.exec("INSERT INTO study_log (uid, date, area, sec) VALUES ('u-alice', '2026-12-24', 'lounge', 90)");
+  assert.deepEqual(room.grantFrames("u-alice"), ["christmas"]);
+  room.message(a2, JSON.stringify({ t: "frame", id: null }));
+  assert.equal(b.last("update").member.frame, undefined); // 枠なし
+
+  // ゲストさんは枠を持たない
+  const g = new FakeSocket();
+  room.accept(g, guest);
+  assert.equal(g.last("frames"), undefined);
+  room.message(g, JSON.stringify({ t: "frame", id: "starter" }));
+  assert.match(g.last().message, /ログインすると/);
+});

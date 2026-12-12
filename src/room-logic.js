@@ -162,6 +162,7 @@ export function publicMember(m) {
     seat: m.seat,
     goal: m.goal,
     mic: m.mic,
+    frame: m.frame || undefined,
     guest: m.guest === true || undefined,
   };
 }

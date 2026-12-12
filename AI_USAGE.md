@@ -5,7 +5,7 @@
 ## 使用したAI
 
 - Claude（Anthropic）… claude.ai のアプリから利用（コード・部屋の絵）
-- ChatGPT（OpenAI）… マスコット「まなもっち」のイラスト
+- ChatGPT（OpenAI）… マスコット「まなもっち」のイラスト、アイコンの枠の絵
 
 ## 利用箇所（2026年12月11日時点）
 
@@ -22,5 +22,6 @@
 ## 画像について
 
 - ゆるまなのマスコット「まなもっち」のイラスト（`public/img/manamocchi-*.png`）は、ChatGPT で生成しました。背景の透過と縮小は Claude が行いました。
+- アイコンの枠の絵（`public/img/frames/*.png`）も ChatGPT で生成しました（縮小は Claude）。
 - 部屋の絵（`public/img/room.svg`：家具・小物）と、デモ部屋の架空プロフィールのアイコンは、AI（Claude）がSVGのコードとして生成したものです。
 - 紹介動画やサムネイルなどでAIの画像生成を使った場合は、ここに追記してください。

@@ -747,3 +747,46 @@ img { display: block; }
   .bgm-opt { padding: 4px 8px; }
   .bgm-vol { width: 80px; }
 }
+
+/* ---------- アイコンの枠 ---------- */
+/* 枠の画像は 512px の中に直径およそ 362px の穴（約 70.7%）。穴がアイコンのふちに少しかかる大きさで重ねる */
+.face-wrap { position: relative; display: inline-grid; place-items: center; flex: none; }
+.face-wrap .frame {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: 138%; height: 138%; max-width: none; pointer-events: none;
+  border: none !important; border-radius: 0 !important; box-shadow: none !important; background: none !important;
+}
+.avatar .face-wrap .frame { width: 70px; height: 70px; }
+.person .face-wrap { grid-row: span 3; width: 38px; height: 38px; }
+.person .face-wrap .frame { width: 52px; height: 52px; }
+.member-head .face-wrap img:not(.frame) { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; }
+.member-head .face-wrap .frame { width: 78px; height: 78px; }
+.face-wrap.big .frame { width: 104px; height: 104px; }
+.frame-pick-title { margin: 0 0 6px; font-size: 13px; font-weight: 700; }
+.frame-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.frame-opt {
+  display: grid; justify-items: center; gap: 6px; width: 84px; padding: 12px 4px 8px;
+  border: 2px solid var(--line); border-radius: 14px; background: #fff; cursor: pointer; font: inherit;
+}
+.frame-opt .face-wrap img:not(.frame) { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; }
+.frame-opt .face-wrap .frame { width: 50px; height: 50px; }
+.frame-opt.is-on { border-color: var(--green, #7fa36b); background: #f2f7ec; }
+.frame-opt.is-locked { opacity: .5; }
+.frame-opt.is-locked .face-wrap .frame { filter: grayscale(1); }
+.frame-opt-name { font-size: 11px; font-weight: 700; line-height: 1.3; text-align: center; }
+.gift { text-align: center; }
+.gift .form { justify-items: center; }
+.gift-kicker { margin: 0; font-weight: 800; color: var(--accent-dark, #4f7a4c); }
+.gift-face { margin: 18px 0 8px; }
+.gift-face img:not(.frame) { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; background: #efe3d0; }
+.gift .dialog-actions { justify-content: center; }
+.gift-note { font-size: 11px; }
+
+/* ---------- β版 ---------- */
+.beta {
+  display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px;
+  background: #f6d9d2; color: #b5574a; font-style: normal; font-weight: 800;
+  font-size: 11px; line-height: 1.6; vertical-align: middle;
+}
+.logo .beta { font-size: 13px; }
+.beta-note { margin: 0; font-size: 12px; color: var(--sub); text-align: center; text-wrap: pretty; }
