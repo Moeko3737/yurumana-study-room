@@ -790,3 +790,21 @@ img { display: block; }
 }
 .logo .beta { font-size: 13px; }
 .beta-note { margin: 0; font-size: 12px; color: var(--sub); text-align: center; text-wrap: pretty; }
+
+/* ---------- 不具合報告・ご要望 ---------- */
+.feedback p { margin: 0; line-height: 1.7; text-wrap: pretty; }
+.feedback .dialog-actions a.btn { text-decoration: none; display: inline-flex; align-items: center; }
+.feedback-note { font-size: 11px; text-align: right; }
+#feedback-btn { font-size: 17px; }
+/* 枠をつけているときは、アイコンの白いふち・自分の緑のふちを消して、枠の穴にぴったりはめる */
+.face-wrap.has-frame img:not(.frame) { border: 0 !important; box-shadow: none !important; }
+.avatar .face-wrap.has-frame img.face { width: 50px; height: 50px; }
+.face-wrap.big.has-frame img:not(.frame) { width: 74px; height: 74px; }
+.brand { white-space: nowrap; }
+@media (max-width: 440px) {
+  /* スマホの細い画面：ログアウトはドアのマークだけにして、ヘッダーを1行に収める */
+  .logout-btn .lbl { display: none; }
+  .logout-btn { padding: 6px 9px; }
+  .top-actions { gap: 2px; }
+  .brand .beta { margin-left: 3px; padding: 0 5px; font-size: 10px; }
+}

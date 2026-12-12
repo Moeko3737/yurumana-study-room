@@ -216,6 +216,7 @@ function enterRoom(user) {
     },
   });
   $("#help-btn").onclick = () => tutorial.start();
+  $("#feedback-btn").onclick = () => $("#feedback-dialog").showModal();
   // 初めて入る人には案内を出す（部屋の描画が終わってから）
   if (!user.tutorialDone) state.room.ready.then(() => tutorial.start());
 }

@@ -81,10 +81,11 @@
     <header class="topbar">
       <div class="brand">ゆるまな<img src="/img/sprout.svg" alt="" width="22" height="17"><span>自習室</span><em class="beta" title="β版：いまは試しに動かしている段階です">β</em><em id="demo-badge" class="badge" hidden>ゲスト</em></div>
       <div class="top-actions">
+        <button id="feedback-btn" class="icon-btn" type="button" title="不具合報告・ご要望" aria-label="不具合報告・ご要望">✉️</button>
         <button id="help-btn" class="icon-btn" type="button" title="使い方" aria-label="使い方">？</button>
         <button id="stats-btn" class="icon-btn stats-btn" type="button" title="きろく" aria-label="がんばりのきろく">📊</button>
         <button id="chat-toggle" class="icon-btn chat-toggle" type="button" aria-label="チャット">💬<span class="unread" hidden></span></button>
-        <button id="logout-btn" class="logout-btn" type="button"><span aria-hidden="true">🚪</span><span class="lbl">ログアウト</span></button>
+        <button id="logout-btn" class="logout-btn" type="button" aria-label="ログアウト" title="ログアウト"><span aria-hidden="true">🚪</span><span class="lbl">ログアウト</span></button>
         <button id="me-btn" class="me-btn" type="button" aria-label="プロフィール"><img alt=""></button>
       </div>
     </header>
@@ -195,6 +196,20 @@
         <button class="btn btn-ghost" value="close" type="submit">閉じる</button>
         <button class="btn btn-primary cheer-btn" type="button">📣 応援する</button>
       </div>
+    </form>
+  </dialog>
+
+  <!-- 不具合報告・ご要望 -->
+  <dialog id="feedback-dialog" class="dialog feedback">
+    <form method="dialog" class="form">
+      <h2 class="dialog-title">✉️ 不具合報告・ご要望</h2>
+      <p>ゆるまな自習室は、いま<b>β版</b>として動かしています。<br>うまく動かないところや「こうしてほしい」があれば、もえこの Slack DM まで気軽に送ってください！</p>
+      <p class="hint">不具合のときは「どの画面で・何をしたら・どうなったか」と、スクショがあると助かります🙏</p>
+      <div class="dialog-actions">
+        <button class="btn btn-ghost" value="close" type="submit">閉じる</button>
+        <a class="btn btn-primary" href="https://zen-student.slack.com/team/U08G31WDFQD" data-slack-dm target="_blank" rel="noopener">Slack でもえこに送る</a>
+      </div>
+      <p class="hint feedback-note">ZEN大学の学生用 Slack が開きます。</p>
     </form>
   </dialog>
 

@@ -9,12 +9,14 @@ import { soundSetting, setSoundSetting, unlockAudio, chime } from "./notify.js";
 import { pomoPhase, mmss } from "./pomodoro.js";
 import { Bgm, BGM_KINDS, bgmSetting, setBgmSetting } from "./bgm.js";
 import { FRAMES, frameInfo } from "./frames.js";
+import { activeSeason } from "./seasons.js";
 
 // アイコンに枠を重ねる（wrap は .face-wrap）
 export function applyFrame(wrap, id) {
   if (!wrap) return;
   const f = id && frameInfo(id);
   let img = wrap.querySelector(".frame");
+  wrap.classList.toggle("has-frame", Boolean(f));
   if (!f) return img?.remove();
   if (!img) {
     img = document.createElement("img");
@@ -150,6 +152,16 @@ export class RoomView {
     bg.alt = "";
     bg.draggable = false;
     room.append(bg);
+
+    // 季節の飾り（クリスマスなど）。期間中だけ重ねる
+    const season = activeSeason(tokyoDate());
+    if (season) {
+      const deco = h("img", "room-bg room-deco");
+      deco.src = season.src;
+      deco.alt = "";
+      deco.draggable = false;
+      room.append(deco);
+    }
 
     for (const a of AREAS) {
       const label = h("span", "area-label", `${a.emoji} ${a.name}`);
