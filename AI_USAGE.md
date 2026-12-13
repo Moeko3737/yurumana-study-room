@@ -23,5 +23,6 @@
 
 - ゆるまなのマスコット「まなもっち」のイラスト（`public/img/manamocchi-*.png`）は、ChatGPT で生成しました。背景の透過と縮小は Claude が行いました。
 - アイコンの枠の絵（`public/img/frames/*.png`）も ChatGPT で生成しました（縮小は Claude）。
+- OGP 画像（`public/img/ogp.jpg`、SNS や Slack で URL を貼ったときに出る画像）も ChatGPT で生成しました（1200×630 への縮小は Claude）。
 - 部屋の絵（`public/img/room.svg`：家具・小物）と、デモ部屋の架空プロフィールのアイコンは、AI（Claude）がSVGのコードとして生成したものです。
 - 紹介動画やサムネイルなどでAIの画像生成を使った場合は、ここに追記してください。
