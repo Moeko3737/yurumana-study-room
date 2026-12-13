@@ -1368,6 +1368,24 @@ export class RoomView {
   renderCall() {
     const bar = $("#call-bar");
     if (!bar) return;
+    // ポモドーロエリアで上の案内を閉じたときは、タイマーと BGM をここ（右下）に小さく出す
+    const pomoMini = this.myArea === "pomodoro" && this.bannerHidden;
+    bar.classList.toggle("is-pomo", pomoMini);
+    if (pomoMini) {
+      bar.hidden = false;
+      bar.parentElement.classList.add("has-call");
+      document.body.classList.add("has-call");
+      const reopen = h("button", "icon-btn pomo-reopen", "ⓘ");
+      reopen.type = "button";
+      reopen.title = "上の案内を出す";
+      reopen.setAttribute("aria-label", "上の案内を出す");
+      reopen.onclick = () => {
+        this.bannerHidden = false;
+        this.renderBanner();
+      };
+      bar.replaceChildren(this.pomoBox(), reopen);
+      return;
+    }
     const show = this.myArea === "lounge" && (this.guest || this.config.voiceEnabled);
     bar.hidden = !show;
     bar.parentElement.classList.toggle("has-call", show);

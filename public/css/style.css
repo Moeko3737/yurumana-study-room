@@ -819,3 +819,13 @@ img { display: block; }
   .area-banner .bgm { flex-basis: auto; flex-wrap: nowrap; margin-left: 8px; }
 }
 .tutorial-card [data-act="next"] { min-width: 104px; } /* 「つぎへ」「はじめる」で幅が変わらないように */
+
+/* 案内を閉じたときの、右下のタイマー＋BGM */
+.call-bar.is-pomo { border-radius: 18px; padding: 8px 8px 8px 14px; gap: 6px; max-width: calc(100% - 32px); }
+.call-bar.is-pomo .pomo-box { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13px; }
+.call-bar.is-pomo .bgm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.call-bar.is-pomo .pomo-reopen { width: 28px; height: 28px; font-size: 14px; color: var(--sub); }
+@media (max-width: 760px) {
+  .call-bar.is-pomo { left: 10px; right: 10px; max-width: none; }
+  .call-bar.is-pomo .bgm-vol { width: 70px; }
+}
