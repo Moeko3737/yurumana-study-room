@@ -160,4 +160,4 @@ npx wrangler secret put INVITE_CODE
 
 ## お問い合わせ
 
-管理人：[Slack DM](https://zen-student.slack.com/team/U08G31WDFQD) ／ （ZEN大学の学生用 Slack に入っている方が開けます）
+管理人：[Slack DM](https://zen-student.slack.com/team/U08G31WDFQD)（ZEN大学の学生用 Slack に入っている方が開けます）
