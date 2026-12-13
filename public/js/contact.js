@@ -1,4 +1,4 @@
-// 問い合わせ先（もえこの Slack DM）。押すと Slack アプリで DM を開き、
+// 問い合わせ先（管理人の Slack DM）。押すと Slack アプリで DM を開き、
 // アプリが入っていなくて開かなかったときは、ブラウザで Slack のプロフィールを開く。
 
 export const SLACK_DM = {
