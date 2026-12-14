@@ -890,4 +890,4 @@ img { display: block; }
 .avatar .goal::before { content: "🎯"; font-size: 10px; flex: none; }
 .avatar .goal::after { display: none; }
 .avatar .goal:empty { display: none; }
-.avatar.is-seated .goal { max-width: 118px; } /* 横どなりの席（100px間隔）とくっつかない幅に */
+.avatar.is-seated .goal { max-width: 112px; } /* 横どなりの席（96px間隔）とくっつかない幅に */

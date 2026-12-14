@@ -91,8 +91,8 @@ export const SEATS = [
   // 向かい合う席は半分ずつ横にずらして、上下の人のアイコンと吹き出しが重ならないようにする
   ...[0, 1].flatMap((t) =>
     [0, 1, 2].flatMap((i) => [
-      { id: `study-${t}-u${i}`, area: "study", x: 682 + i * 100, y: t === 0 ? 50 : 208, table: t },
-      { id: `study-${t}-d${i}`, area: "study", x: 730 + i * 100, y: t === 0 ? 132 : 288, table: t },
+      { id: `study-${t}-u${i}`, area: "study", x: 694 + i * 96, y: t === 0 ? 50 : 208, table: t },
+      { id: `study-${t}-d${i}`, area: "study", x: 742 + i * 96, y: t === 0 ? 132 : 288, table: t },
     ])
   ),
   // 談話室：ソファ（上下）
