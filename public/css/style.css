@@ -851,11 +851,11 @@ img { display: block; }
 .react-count { font-weight: 700; font-variant-numeric: tabular-nums; }
 .react-add {
   border: 1px dashed transparent; background: none; border-radius: 999px; padding: 1px 7px; min-height: 24px;
-  font: inherit; font-size: 12px; color: var(--sub); cursor: pointer; opacity: 0; transition: opacity .15s;
+  font: inherit; font-size: 12px; color: var(--sub); cursor: pointer; opacity: .45; transition: opacity .15s;
 }
 .msg:hover .react-add, .react-add:focus-visible, .react-add[aria-expanded="true"], .msg-reacts:has(.react-chip) .react-add { opacity: 1; }
 .react-add:hover { border-color: var(--line); background: #fff; }
-@media (hover: none) { .react-add { opacity: .7; } }
+@media (hover: none) { .react-add { opacity: .75; } }
 .react-pick {
   flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 2px; padding: 4px; margin-top: 2px;
   background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 2px 8px rgba(70, 44, 22, .12);
