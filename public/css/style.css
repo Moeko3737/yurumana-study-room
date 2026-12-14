@@ -254,7 +254,7 @@ img { display: block; }
 }
 .avatar.is-me img.face { border-color: var(--accent); }
 .avatar.is-seated img.face { box-shadow: 0 3px 6px rgba(70, 44, 22, .25); }
-.avatar.is-speaking img.face { box-shadow: 0 0 0 4px rgba(127, 163, 107, .85), 0 0 14px rgba(127, 163, 107, .9); }
+
 .avatar .name {
   position: absolute; top: 50px;
   white-space: nowrap; max-width: 120px; overflow: hidden; text-overflow: ellipsis;
@@ -292,7 +292,7 @@ img { display: block; }
   content: ""; position: absolute; width: 16px; height: 2.5px; border-radius: 2px;
   background: #c8574a; transform: rotate(-45deg);
 }
-.avatar.is-pulse img.face { animation: pulse 1.2s ease 2; }
+/* 光らせる輪は、アイコン（と枠）の外側に重ねて描く。枠をつけていても見えるように */
 @keyframes pulse { 50% { box-shadow: 0 0 0 10px rgba(242, 181, 68, .55); } }
 
 /* エリア案内 */
@@ -891,3 +891,19 @@ img { display: block; }
 .avatar .goal::after { display: none; }
 .avatar .goal:empty { display: none; }
 .avatar.is-seated .goal { max-width: 112px; } /* 横どなりの席（96px間隔）とくっつかない幅に */
+
+/* ---------- アバターを光らせる輪（一覧から探したとき・話しているとき） ---------- */
+.avatar .face-wrap::after {
+  content: ""; position: absolute; inset: -4px; border-radius: 50%;
+  pointer-events: none; opacity: 0;
+}
+.avatar .face-wrap.has-frame::after { inset: -11px; }
+.avatar.is-pulse .face-wrap::after { animation: ringPulse 1.2s ease 2; }
+@keyframes ringPulse {
+  0%, 100% { opacity: 0; box-shadow: 0 0 0 0 rgba(242, 181, 68, 0); }
+  50% { opacity: 1; box-shadow: 0 0 0 4px rgba(242, 181, 68, .95), 0 0 0 12px rgba(242, 181, 68, .45); }
+}
+.avatar.is-speaking .face-wrap::after {
+  opacity: 1; box-shadow: 0 0 0 4px rgba(127, 163, 107, .85), 0 0 14px rgba(127, 163, 107, .9);
+}
+.avatar.is-speaking.is-pulse .face-wrap::after { animation: ringPulse 1.2s ease 2; }
