@@ -1,6 +1,6 @@
 // 部屋の中：描画・移動・着席・目標・参加者一覧・チャット・談話室の音声。
 
-import { AREAS, SEATS, MASCOTS, ROOM_W, ROOM_H, areaAt, areaInfo, clampPos } from "./layout.js";
+import { AREAS, SEATS, MASCOTS, ROOM_W, ROOM_H, areaAt, areaInfo, clampPos, REACTIONS } from "./layout.js";
 import { Voice } from "./voice.js";
 import { api, toast } from "./util.js";
 import { occurrences, tokyoDate, hhmm, dayLabel } from "./live.js";
@@ -381,6 +381,9 @@ export class RoomView {
         break;
       case "chat":
         this.addChat(data.msg);
+        break;
+      case "react":
+        this.updateReactions(data.id, data.reactions);
         break;
       case "timeout":
         this.timeoutUntil = data.until;
@@ -1211,9 +1214,72 @@ export class RoomView {
     const t = h("time", "", timeLabel(m.ts));
     t.dateTime = new Date(m.ts).toISOString();
     head.append(t);
-    body.append(head, h("div", "msg-text", m.text));
+    body.append(head, h("div", "msg-text", m.text), this.reactRow(m));
+    li.dataset.id = m.id;
     li.append(img, body);
     return li;
+  }
+
+  // ---------- チャットのリアクション ----------
+  reactRow(m) {
+    const row = h("div", "msg-reacts");
+    for (const [emoji, who] of Object.entries(m.reactions || {})) {
+      if (!who.length) continue;
+      const mine = who.some((w) => w.uid === this.me.id);
+      const b = h("button", `react-chip ${mine ? "is-mine" : ""}`);
+      b.type = "button";
+      b.append(h("span", "react-emoji", emoji), h("span", "react-count", String(who.length)));
+      b.title = who.map((w) => w.name).join("、");
+      b.setAttribute("aria-label", `${emoji} ${who.length}人（${b.title}）${mine ? "。押すとはずします" : "。押すとつけます"}`);
+      b.onclick = () => this.send({ t: "react", id: m.id, emoji });
+      row.append(b);
+    }
+    const add = h("button", "react-add", "☺︎＋");
+    add.type = "button";
+    add.title = "リアクションする";
+    add.setAttribute("aria-label", "リアクションする");
+    add.setAttribute("aria-expanded", "false");
+    add.onclick = () => {
+      const open = row.querySelector(".react-pick");
+      if (open) {
+        open.remove();
+        add.setAttribute("aria-expanded", "false");
+        return;
+      }
+      const pick = h("div", "react-pick");
+      for (const emoji of REACTIONS) {
+        const e = h("button", "react-pick-btn", emoji);
+        e.type = "button";
+        e.setAttribute("aria-label", `${emoji} をつける`);
+        e.onclick = () => {
+          this.send({ t: "react", id: m.id, emoji });
+          pick.remove();
+          add.setAttribute("aria-expanded", "false");
+        };
+        pick.append(e);
+      }
+      row.append(pick);
+      add.setAttribute("aria-expanded", "true");
+      // いちばん下のメッセージなら、ピッカーが見えるようにスクロール
+      const log = row.closest(".chat-log");
+      if (log && log.scrollHeight - log.scrollTop - log.clientHeight < 80) log.scrollTop = log.scrollHeight;
+    };
+    row.append(add);
+    return row;
+  }
+
+  updateReactions(id, reactions) {
+    let found = null;
+    for (const list of Object.values(this.chats)) {
+      const m = list.find((x) => x.id === id);
+      if (m) {
+        m.reactions = reactions;
+        found = m;
+      }
+    }
+    if (!found) return;
+    const li = document.querySelector(`.chat-log li[data-id="${id}"]`);
+    if (li) $(".msg-reacts", li).replaceWith(this.reactRow(found));
   }
 
   addChat(m) {

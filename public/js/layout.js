@@ -136,6 +136,9 @@ export function clampPos(x, y) {
 // チャットのチャンネル（全体＋エリアごと）
 export const CHANNELS = ["all", ...AREAS.map((a) => a.id)];
 
+// チャットにつけられるリアクション
+export const REACTIONS = ["👍", "❤️", "😂", "🎉", "👀", "🙏", "🌱"];
+
 export const LIMITS = {
   name: 30,
   goal: 40,

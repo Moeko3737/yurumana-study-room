@@ -597,3 +597,48 @@ test("管理人の退室：その人はすぐ部屋から出て、チャット�
   room.accept(b3, bob);
   assert.ok(room.members().some((m) => m.id === "u-bob"));
 });
+
+test("チャットのリアクション：押すとつき、もう一度押すとはずれる。履歴にも残り、ゲストさんは使えない", () => {
+  const ctx = fakeRoomCtx();
+  const room = new RoomCore(ctx);
+  const a = new FakeSocket();
+  const b = new FakeSocket();
+  room.accept(a, alice);
+  room.accept(b, bob);
+  room.message(a, JSON.stringify({ t: "chat", ch: "all", text: "おはよう" }));
+  const id = a.last("chat").msg.id;
+
+  room.message(b, JSON.stringify({ t: "react", id, emoji: "👍" }));
+  room.message(a, JSON.stringify({ t: "react", id, emoji: "👍" }));
+  room.message(b, JSON.stringify({ t: "react", id, emoji: "🌱" }));
+  assert.deepEqual(a.last("react").reactions, {
+    "👍": [{ uid: "u-bob", name: "ぼぶ" }, { uid: "u-alice", name: "ありす" }],
+    "🌱": [{ uid: "u-bob", name: "ぼぶ" }],
+  });
+  room.message(b, JSON.stringify({ t: "react", id, emoji: "🌱" })); // はずす
+  assert.deepEqual(Object.keys(b.last("react").reactions), ["👍"]);
+
+  // 決まった絵文字以外・ないメッセージは受け付けない
+  const n = a.sent.length;
+  room.message(b, JSON.stringify({ t: "react", id, emoji: "💩" }));
+  assert.equal(a.sent.length, n);
+  room.message(b, JSON.stringify({ t: "react", id: 9999, emoji: "👍" }));
+  assert.match(b.last("error").message, /消えています/);
+
+  // あとから来た人の履歴にもついている。ゲストさんには届かない・押せない
+  const c = new FakeSocket();
+  room.accept(c, { id: "u-c", name: "しー", icon: "/x" });
+  assert.equal(c.sent[0].chat.all[0].reactions["👍"].length, 2);
+  const g = new FakeSocket();
+  room.accept(g, guest);
+  room.message(g, JSON.stringify({ t: "react", id, emoji: "👍" }));
+  assert.match(g.last().message, /ログインすると/);
+  room.message(a, JSON.stringify({ t: "react", id, emoji: "🎉" }));
+  assert.equal(g.sent.filter((m) => m.t === "react").length, 0);
+
+  // 退室させられた人のリアクションは消える
+  room.timeout("u-bob", 60);
+  const d = new FakeSocket();
+  room.accept(d, { id: "u-d", name: "でぃー", icon: "/x" });
+  assert.deepEqual(d.sent[0].chat.all[0].reactions["👍"].map((w) => w.uid), ["u-alice"]);
+});

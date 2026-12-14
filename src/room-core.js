@@ -5,8 +5,8 @@
 import { applyAction, newMember, publicMember, restoreMember } from "./room-logic.js";
 
 // ゲスト（ログインしていない見学の人）にはできないこと
-const GUEST_BLOCKED = { chat: "チャット", goal: "今日やることを書く", cheer: "応援", attend: "「見る」", mic: "通話", frame: "アイコンの枠" };
-import { CHANNELS } from "../public/js/layout.js";
+const GUEST_BLOCKED = { chat: "チャット", react: "リアクション", goal: "今日やることを書く", cheer: "応援", attend: "「見る」", mic: "通話", frame: "アイコンの枠" };
+import { CHANNELS, REACTIONS } from "../public/js/layout.js";
 import { isValidOcc, tokyoDate } from "../public/js/live.js";
 import { LIVE_CLASSES } from "./live-schedule.js";
 import { FRAMES, frameInfo } from "../public/js/frames.js";
@@ -64,6 +64,14 @@ export class RoomCore {
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS timeouts (
       uid TEXT PRIMARY KEY,
       until INTEGER NOT NULL
+    )`);
+    // チャットへのリアクション（だれが・どの絵文字）
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS chat_react (
+      msg INTEGER NOT NULL,
+      uid TEXT NOT NULL,
+      name TEXT NOT NULL,
+      emoji TEXT NOT NULL,
+      PRIMARY KEY (msg, uid, emoji)
     )`);
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS chat (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -215,7 +223,39 @@ export class RoomCore {
         .toArray()
         .reverse();
     }
+    const reacts = this.reactionsByMsg();
+    for (const list of Object.values(out)) for (const m of list) if (reacts[m.id]) m.reactions = reacts[m.id];
     return out;
+  }
+
+  // { msgId: { "👍": [{ uid, name }], ... } }
+  reactionsByMsg(msgId = null) {
+    const rows = msgId === null
+      ? this.ctx.storage.sql.exec("SELECT msg, uid, name, emoji FROM chat_react ORDER BY rowid").toArray()
+      : this.ctx.storage.sql.exec("SELECT msg, uid, name, emoji FROM chat_react WHERE msg = ? ORDER BY rowid", msgId).toArray();
+    const out = {};
+    for (const r of rows) ((out[r.msg] ||= {})[r.emoji] ||= []).push({ uid: r.uid, name: r.name });
+    return out;
+  }
+
+  // 押すたびに、つける・はずすが切り替わる
+  react(ws, member, msg) {
+    const id = Number(msg.id);
+    const emoji = String(msg.emoji || "");
+    if (!Number.isInteger(id) || !REACTIONS.includes(emoji)) return;
+    const sql = this.ctx.storage.sql;
+    if (!sql.exec("SELECT id FROM chat WHERE id = ?", id).toArray().length) {
+      return this.send(ws, { t: "error", message: "このメッセージはもう消えています" });
+    }
+    const had = sql.exec("SELECT msg FROM chat_react WHERE msg = ? AND uid = ? AND emoji = ?", id, member.id, emoji).toArray().length;
+    if (had) sql.exec("DELETE FROM chat_react WHERE msg = ? AND uid = ? AND emoji = ?", id, member.id, emoji);
+    else sql.exec("INSERT INTO chat_react (msg, uid, name, emoji) VALUES (?, ?, ?, ?)", id, member.id, member.name, emoji);
+    this.broadcastMembersOnly({ t: "react", id, reactions: this.reactionsByMsg(id)[id] || {} });
+  }
+
+  // 消えたメッセージのリアクションを片づける
+  pruneReactions() {
+    this.ctx.storage.sql.exec("DELETE FROM chat_react WHERE msg NOT IN (SELECT id FROM chat)");
   }
 
   // 新しい接続を受け入れる。profile = { id, name, icon, guest }
@@ -383,6 +423,7 @@ export class RoomCore {
     if (att.guest && msg && msg.goal !== undefined) delete msg.goal; // 座るときの目標も書けない
     if (msg && msg.t === "attend") return this.attend(ws, att.member, msg);
     if (msg && msg.t === "cheer") return this.cheer(ws, att.member, msg);
+    if (msg && msg.t === "react") return this.react(ws, att.member, msg);
     if (msg && msg.t === "frame") return this.setFrame(ws, att, msg);
 
     if (msg && msg.t === "restore") {
@@ -435,6 +476,7 @@ export class RoomCore {
       );
       const id = sql.exec("SELECT last_insert_rowid() AS id").one().id;
       sql.exec("DELETE FROM chat WHERE ts < ?", ts - CHAT_KEEP_MS);
+      this.pruneReactions();
       this.broadcastMembersOnly({
         t: "chat",
         msg: { id, ch: result.chat.ch, uid: m.id, name: m.name, icon: m.icon, text: result.chat.text, ts },
@@ -493,6 +535,8 @@ export class RoomCore {
       } catch {}
     }
     this.ctx.storage.sql.exec("DELETE FROM chat WHERE uid = ?", userId);
+    this.ctx.storage.sql.exec("DELETE FROM chat_react WHERE uid = ?", userId);
+    this.pruneReactions();
     this.broadcast({ t: "purge", uid: userId });
     return { until };
   }
@@ -509,6 +553,8 @@ export class RoomCore {
     }
     // その人のチャットも消す
     this.ctx.storage.sql.exec("DELETE FROM chat WHERE uid = ?", userId);
+    this.ctx.storage.sql.exec("DELETE FROM chat_react WHERE uid = ?", userId);
+    this.pruneReactions();
     this.ctx.storage.sql.exec("DELETE FROM attend WHERE uid = ?", userId);
     this.ctx.storage.sql.exec("DELETE FROM study_log WHERE uid = ?", userId);
     this.ctx.storage.sql.exec("DELETE FROM cheer WHERE uid = ? OR target = ?", userId, userId);
@@ -521,6 +567,7 @@ export class RoomCore {
   alarm() {
     if (this.sockets().length > 0) return;
     this.ctx.storage.sql.exec("DELETE FROM chat");
+    this.ctx.storage.sql.exec("DELETE FROM chat_react");
   }
 
   isInArea(userId, area) {
