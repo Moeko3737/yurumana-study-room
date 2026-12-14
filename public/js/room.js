@@ -457,8 +457,13 @@ export class RoomView {
     applyFrame($(".face-wrap", el), m.frame);
     $(".name", el).textContent = m.name;
     const goalEl = $(".goal", el);
-    goalEl.textContent = m.goal || "";
-    if (m.goal && m.cheers?.length) goalEl.append(h("span", "cheer-count", ` 📣${m.cheers.length}`));
+    // 今日やること：1行で途中まで（全文はカードと、吹き出しにカーソルを乗せたとき）
+    goalEl.replaceChildren();
+    if (m.goal) {
+      goalEl.append(h("span", "goal-text", m.goal));
+      if (m.cheers?.length) goalEl.append(h("span", "cheer-count", `📣${m.cheers.length}`));
+      goalEl.title = m.goal;
+    }
     el.classList.toggle("is-seated", Boolean(m.seat));
     el.classList.toggle("is-speaking", this.speakers.has(m.id));
     // 談話室にいるあいだは、マイクのON／OFFをアイコンの右上に出す（ゲストさんは話せないので出さない）

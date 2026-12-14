@@ -868,3 +868,26 @@ img { display: block; }
 .avatar { z-index: 3; }
 .avatar.is-me { z-index: 4; }
 .area-label { z-index: 5; }
+
+/* 座っている人は少し小さく（歩いている人と区別しやすく、席が近くても重なりにくく） */
+.avatar.is-seated .avatar-body { transform: translate(-50%, -50%) scale(.82); }
+/* 今日やることは1行で。長いときは「…」、応援の数はいつも見える */
+.avatar .goal {
+  display: flex; align-items: center; gap: 3px; max-width: 132px;
+  -webkit-line-clamp: unset; white-space: nowrap;
+}
+.avatar .goal-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.avatar .cheer-count { flex: none; }
+/* 今日やることは、吹き出しではなく名前の下に小さく付ける。
+   上に出すと、向かい合う席や部屋のいちばん上の列で重なったり切れたりするため */
+.avatar .goal {
+  bottom: auto; top: 71px;
+  padding: 1px 8px; border-radius: 999px; border-width: 1px;
+  font-size: 11px; line-height: 1.5; font-weight: 600; color: var(--sub);
+  background: rgba(255, 255, 255, .96);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .1);
+}
+.avatar .goal::before { content: "🎯"; font-size: 10px; flex: none; }
+.avatar .goal::after { display: none; }
+.avatar .goal:empty { display: none; }
+.avatar.is-seated .goal { max-width: 118px; } /* 横どなりの席（100px間隔）とくっつかない幅に */
