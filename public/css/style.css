@@ -829,3 +829,11 @@ img { display: block; }
   .call-bar.is-pomo { left: 10px; right: 10px; max-width: none; }
   .call-bar.is-pomo .bgm-vol { width: 70px; }
 }
+
+/* ---------- 管理人メニュー ---------- */
+.admin-tools { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.admin-title { margin: 0 0 6px; font-size: 12px; font-weight: 700; color: var(--sub); }
+.admin-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.admin-hint { margin: 6px 0 0; font-size: 11px; }
+.agree { margin: 0; font-size: 11px; color: var(--sub); text-align: center; }
+.agree a { color: var(--accent-dark); }

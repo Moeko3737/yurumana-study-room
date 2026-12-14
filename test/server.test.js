@@ -563,3 +563,37 @@ test("アイコンの枠：入るとはじめての枠がもらえて付け替�
   room.message(g, JSON.stringify({ t: "frame", id: "starter" }));
   assert.match(g.last().message, /ログインすると/);
 });
+
+test("管理人の退室：その人はすぐ部屋から出て、チャットが消え、1時間は入れない", () => {
+  const ctx = fakeRoomCtx();
+  const room = new RoomCore(ctx);
+  const a = new FakeSocket();
+  const b = new FakeSocket();
+  room.accept(a, alice);
+  room.accept(b, bob);
+  room.message(b, JSON.stringify({ t: "chat", ch: "all", text: "あらしです" }));
+  room.message(a, JSON.stringify({ t: "chat", ch: "all", text: "こんにちは" }));
+
+  const { until } = room.timeout("u-bob", 60);
+  assert.ok(until > Date.now() + 59 * 60 * 1000);
+  assert.equal(b.last("timeout").until, until);
+  assert.equal(b.closed?.code ?? b.closeCode, 4003);
+  assert.equal(a.last("purge").uid, "u-bob");
+  assert.ok(!room.members().some((m) => m.id === "u-bob"));
+
+  // 入り直そうとしても入れない
+  const b2 = new FakeSocket();
+  room.accept(b2, bob);
+  assert.equal(b2.last("timeout").until, until);
+  assert.ok(!room.members().some((m) => m.id === "u-bob"));
+  // チャットはもえこの分だけ残る
+  const c = new FakeSocket();
+  room.accept(c, { id: "u-c", name: "しー", icon: "/x" });
+  assert.deepEqual(c.sent[0].chat.all.map((m) => m.text), ["こんにちは"]);
+
+  // 1時間たったら入れる
+  assert.equal(room.timeoutUntil("u-bob", until + 1), 0);
+  const b3 = new FakeSocket();
+  room.accept(b3, bob);
+  assert.ok(room.members().some((m) => m.id === "u-bob"));
+});

@@ -51,6 +51,10 @@ export class Accounts extends DurableObject {
   deleteUser(userId) {
     return this.store.deleteUser(userId);
   }
+
+  banUser(userId) {
+    return this.store.banUser(userId);
+  }
 }
 
 export class Room extends DurableObject {
@@ -97,6 +101,10 @@ export class Room extends DurableObject {
 
   updateProfile(userId, name, icon) {
     this.core.updateProfile(userId, name, icon);
+  }
+
+  timeout(userId, minutes) {
+    return this.core.timeout(userId, minutes);
   }
 
   kick(userId) {

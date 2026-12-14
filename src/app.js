@@ -87,6 +87,16 @@ export function room(env) {
   return env.ROOM.get(env.ROOM.idFromName("main"));
 }
 
+// 管理人（ADMIN_IDS に書いたユーザーID。カンマ区切り。wrangler secret で登録）
+export function isAdmin(env, user) {
+  if (!user || user.isDemo) return false;
+  return String(env.ADMIN_IDS || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .includes(user.id);
+}
+
 export async function currentUser(request, env) {
   const token = getCookie(request, COOKIE);
   if (!token) return null;
@@ -142,6 +152,7 @@ export async function handle(request, env) {
       return redirect(r.error === "taken" ? "/?google=taken" : r.error ? "/?auth=error" : "/?google=linked", [clearOauth]);
     }
     const r = await accounts(env).loginGoogle(sub);
+    if (r.error === "banned") return redirect("/?auth=banned", [clearOauth]);
     if (r.error) return redirect("/?auth=error", [clearOauth]);
     if (r.pending) return redirect("/?signup=google", [clearOauth, tempCookie(PENDING_COOKIE, r.pending, url, 1800)]);
     return redirect("/", [clearOauth, sessionCookie(r.token, url)]);
@@ -205,7 +216,7 @@ export async function handle(request, env) {
   if (path === "/api/me" && method === "GET") {
     // Google で確認できて、まだ登録していない人には、登録画面を出してもらう
     const pendingGoogle = !user && Boolean(await accounts(env).pendingGoogle(getCookie(request, PENDING_COOKIE)));
-    return json({ user, pendingGoogle });
+    return json({ user: user && { ...user, isAdmin: isAdmin(env, user) }, pendingGoogle });
   }
 
   if (!user) return fail("ログインしてください", 401);
@@ -229,6 +240,24 @@ export async function handle(request, env) {
     await room(env).kick(user.id);
     await accounts(env).deleteUser(user.id);
     return json({ ok: true }, 200, { "set-cookie": clearCookie(url) });
+  }
+
+  // 管理人だけ：荒らしなどを退室させる・アカウントを消す
+  if (path === "/api/admin/remove" && method === "POST") {
+    if (!isAdmin(env, user)) return fail("管理人だけが使えます", 403);
+    const body = await readJson(request);
+    const id = typeof body?.id === "string" ? body.id : "";
+    if (!id || id === user.id) return fail("相手を選んでください");
+    if (body.mode === "timeout") {
+      const r = await room(env).timeout(id, 60);
+      return json({ ok: true, until: r.until });
+    }
+    if (body.mode === "delete") {
+      await room(env).kick(id);
+      await accounts(env).banUser(id);
+      return json({ ok: true });
+    }
+    return fail("やり方を選んでください");
   }
 
   // 自分のがんばり記録（本人だけが見られる）

@@ -69,7 +69,8 @@
         <button class="btn btn-primary btn-wide" type="submit">登録して入室する</button>
       </form>
       <p class="beta-note">🧪 いまは<b>β版</b>として試しに動かしています。不具合や「こうしてほしい」があれば、気軽に教えてください！</p>
-      <p class="auth-foot"><a href="/privacy.html">プライバシーポリシー</a> ・ <a href="https://zen-student.slack.com/team/U08G31WDFQD" data-slack-dm target="_blank" rel="noopener">お問い合わせ（管理人の Slack DM）</a></p>
+      <p class="agree">登録・ゲスト入室をすると、<a href="/rules.html" target="_blank">おやくそく</a>に同意したことになります。</p>
+      <p class="auth-foot"><a href="/rules.html">おやくそく</a> ・ <a href="/privacy.html">プライバシーポリシー</a> ・ <a href="https://zen-student.slack.com/team/U08G31WDFQD" data-slack-dm target="_blank" rel="noopener">お問い合わせ（管理人の Slack DM）</a></p>
 
       <!-- Google で確認できたあと：表示名とアイコンの登録 -->
       <form id="google-form" class="form" hidden>
@@ -82,6 +83,7 @@
         <label class="invite" hidden>招待コード<input name="inviteCode" autocomplete="off"></label>
         <p class="privacy">🔒 Google からは、本人を見分けるための番号だけを受け取ります（メールアドレスや本名は受け取りません）。表示名・アイコン・今日やることは、自習室に入っている人（ゲストさんをふくむ）に見えます。チャットはログインした人だけが読めます。あとから変更・削除できます。</p>
         <p class="form-error" role="alert"></p>
+        <p class="agree">登録すると、<a href="/rules.html" target="_blank">おやくそく</a>に同意したことになります。</p>
         <button class="btn btn-primary btn-wide" type="submit">登録して入室する</button>
       </form>
     </div>
@@ -207,6 +209,7 @@
         <button class="btn btn-ghost" value="close" type="submit">閉じる</button>
         <button class="btn btn-primary cheer-btn" type="button">📣 応援する</button>
       </div>
+      <div class="admin-tools" hidden></div>
     </form>
   </dialog>
 
@@ -288,7 +291,7 @@
         <button class="btn btn-danger btn-small edit-only" data-act="delete" type="button">アカウントを削除</button>
         <button class="btn btn-ghost btn-small demo-only" data-act="end-demo" type="button">見学を終える</button>
       </div>
-      <p class="contact">困ったときは <a href="https://zen-student.slack.com/team/U08G31WDFQD" data-slack-dm target="_blank" rel="noopener">管理人の Slack DM</a> へ ・ <a href="/privacy.html" target="_blank">プライバシーポリシー</a></p>
+      <p class="contact">困ったときは <a href="https://zen-student.slack.com/team/U08G31WDFQD" data-slack-dm target="_blank" rel="noopener">管理人の Slack DM</a> へ ・ <a href="/rules.html" target="_blank">おやくそく</a> ・ <a href="/privacy.html" target="_blank">プライバシーポリシー</a></p>
     </form>
   </dialog>
 

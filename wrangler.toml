@@ -26,3 +26,4 @@ new_sqlite_classes = ["Accounts", "Room"]
 #   npx wrangler secret put GOOGLE_CLIENT_ID
 #   npx wrangler secret put GOOGLE_CLIENT_SECRET
 #   npx wrangler secret put INVITE_CODE   （登録を招待制にしたいときだけ）
+#   npx wrangler secret put ADMIN_IDS     （管理人のユーザーID。複数ならカンマ区切り）

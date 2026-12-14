@@ -60,6 +60,11 @@ export class RoomCore {
       uid TEXT PRIMARY KEY,
       frame TEXT NOT NULL
     )`);
+    // 管理人に退室させられた人（期限まで入れない）
+    ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS timeouts (
+      uid TEXT PRIMARY KEY,
+      until INTEGER NOT NULL
+    )`);
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS chat (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       ch TEXT NOT NULL,
@@ -226,6 +231,17 @@ export class RoomCore {
     }
 
     this.ctx.acceptWebSocket(ws, [profile.id]);
+
+    // 管理人に退室させられている間は、入れない
+    const until = this.timeoutUntil(profile.id);
+    if (until) {
+      ws.serializeAttachment({ replaced: true });
+      this.send(ws, { t: "timeout", until });
+      try {
+        ws.close(4003, "timeout");
+      } catch {}
+      return;
+    }
     // 人が来たので、チャットを消す予定は取りやめ
     this.ctx.storage.deleteAlarm?.();
     const guest = profile.guest === true;
@@ -447,6 +463,38 @@ export class RoomCore {
       ws.serializeAttachment({ ...att, member });
       this.broadcast({ t: "update", member: this.pub(member) });
     }
+  }
+
+  timeoutUntil(userId, now = Date.now()) {
+    const r = this.ctx.storage.sql.exec("SELECT until FROM timeouts WHERE uid = ?", userId).toArray()[0];
+    if (!r) return 0;
+    if (r.until <= now) {
+      this.ctx.storage.sql.exec("DELETE FROM timeouts WHERE uid = ?", userId);
+      return 0;
+    }
+    return r.until;
+  }
+
+  // 管理人が退室させる：しばらく入れなくして、その人のチャットも消す（記録や枠は残す）
+  timeout(userId, minutes = 60) {
+    const until = Date.now() + minutes * 60 * 1000;
+    this.ctx.storage.sql.exec(
+      "INSERT INTO timeouts (uid, until) VALUES (?, ?) ON CONFLICT(uid) DO UPDATE SET until = excluded.until",
+      userId,
+      until
+    );
+    for (const ws of this.ctx.getWebSockets(userId)) {
+      const att = ws.deserializeAttachment();
+      if (!att || att.replaced) continue;
+      this.send(ws, { t: "timeout", until });
+      this.close(ws);
+      try {
+        ws.close(4003, "timeout");
+      } catch {}
+    }
+    this.ctx.storage.sql.exec("DELETE FROM chat WHERE uid = ?", userId);
+    this.broadcast({ t: "purge", uid: userId });
+    return { until };
   }
 
   // アカウント削除などで部屋から出す

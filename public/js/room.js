@@ -67,6 +67,10 @@ export class RoomView {
     this.config = config;
     this.guest = me.isDemo === true; // ゲスト：見るだけ（チャット・通話・目標・応援はログインが必要）
     this.onRemoved = onRemoved;
+    this.isAdmin = me.isAdmin === true;
+    if (me.isAdmin === undefined && !this.guest) {
+      api("/api/me").then((r) => (this.isAdmin = r.user?.isAdmin === true), () => {});
+    }
     this.members = new Map();
     this.avatars = new Map();
     this.chats = {};
@@ -297,6 +301,11 @@ export class RoomView {
         return;
       }
       if (e.code === 4001) return this.onRemoved();
+      if (e.code === 4003) {
+        const t = this.timeoutUntil ? new Date(this.timeoutUntil).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" }) : "";
+        this.setConn(`管理人により退室になりました。${t ? `${t}ごろまで` : "しばらく"}入れません。`);
+        return;
+      }
       const wait = Math.min(15000, 1000 * 2 ** this.retry++);
       this.setConn("つなぎ直しています…");
       this.retryTimer = setTimeout(() => this.connect(), wait);
@@ -372,6 +381,9 @@ export class RoomView {
         break;
       case "chat":
         this.addChat(data.msg);
+        break;
+      case "timeout":
+        this.timeoutUntil = data.until;
         break;
       case "purge":
         for (const ch of Object.keys(this.chats)) this.chats[ch] = this.chats[ch].filter((m) => m.uid !== data.uid);
@@ -1511,6 +1523,57 @@ export class RoomView {
     btn.disabled = done;
     btn.textContent = done ? "📣 応援しました！" : "📣 応援する";
     btn.onclick = () => this.send({ t: "cheer", to: m.id });
+    this.renderAdminTools(m);
+  }
+
+  // 管理人だけ：荒らしなどへの対応
+  renderAdminTools(m) {
+    const box = $("#member-dialog .admin-tools");
+    box.replaceChildren();
+    box.hidden = !this.isAdmin || m.id === this.me.id;
+    if (box.hidden) return;
+    box.append(h("p", "admin-title", "🛠 管理人メニュー（ほかの人には見えません）"));
+    const make = (mode, label, confirmText) => {
+      const b = h("button", `btn btn-small ${mode === "delete" ? "btn-danger" : "btn-ghost"}`, label);
+      b.type = "button";
+      let armed = false;
+      b.onclick = async () => {
+        if (!armed) {
+          armed = true;
+          b.textContent = confirmText;
+          setTimeout(() => {
+            armed = false;
+            b.textContent = label;
+          }, 4000);
+          return;
+        }
+        b.disabled = true;
+        try {
+          await api("/api/admin/remove", { method: "POST", body: { id: m.id, mode } });
+          toast(mode === "delete" ? `${m.name}さんのアカウントを削除しました` : `${m.name}さんを退室させました（1時間入れません）`, 5000);
+          $("#member-dialog").close();
+        } catch (err) {
+          toast(err.message);
+          b.disabled = false;
+        }
+      };
+      return b;
+    };
+    const row = h("div", "admin-row");
+    row.append(
+      make("timeout", "退室させる（1時間）", "もう一度押すと退室させます"),
+      ...(m.guest ? [] : [make("delete", "アカウントを削除", "もう一度押すと削除します（元に戻せません）")])
+    );
+    box.append(
+      row,
+      h(
+        "p",
+        "hint admin-hint",
+        m.guest
+          ? "ゲストさんは1時間入れなくなり、チャットはありません。"
+          : "退室：1時間入れなくなり、その人のチャットが消えます。削除：記録もすべて消え、Google でログインしていた人は同じアカウントで登録し直せなくなります。"
+      )
+    );
   }
 
   // ---------- がんばりのきろく ----------

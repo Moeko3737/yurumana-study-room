@@ -33,6 +33,7 @@ function showQueryNotice() {
   const notes = {
     "auth=cancel": "Google でのログインをやめました",
     "auth=error": "Google でのログインがうまくいきませんでした。もう一度試してください",
+    "auth=banned": "このアカウントは、管理人により利用できなくなっています",
     "google=linked": "✅ Google アカウントをつなぎました。次から「Google アカウントでログイン」で入れます",
     "google=taken": "その Google アカウントは、ほかのアカウントでもう使われています",
   };

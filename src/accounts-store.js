@@ -47,6 +47,11 @@ export class AccountsStore {
     } catch {}
     sql.exec("CREATE UNIQUE INDEX IF NOT EXISTS users_google_sub ON users(google_sub)");
     // Google で確認できたけれど、まだ表示名とアイコンを登録していない人
+    // 管理人が削除したアカウントの Google ID（同じ Google アカウントでは登録し直せない）
+    sql.exec(`CREATE TABLE IF NOT EXISTS banned_google (
+      sub TEXT PRIMARY KEY,
+      at INTEGER NOT NULL
+    )`);
     sql.exec(`CREATE TABLE IF NOT EXISTS pending_google (
       token_hash TEXT PRIMARY KEY,
       sub TEXT NOT NULL,
@@ -233,8 +238,13 @@ export class AccountsStore {
 
   // ---------- Google でログイン ----------
   // 登録済みならログイン。まだなら「登録待ち」の券を出す
+  isBanned(sub) {
+    return Boolean(this.first("SELECT sub FROM banned_google WHERE sub = ?", sub));
+  }
+
   async loginGoogle(sub) {
     if (typeof sub !== "string" || !sub) return { error: "Google の確認に失敗しました" };
+    if (this.isBanned(sub)) return { error: "banned" };
     const u = this.first("SELECT * FROM users WHERE google_sub = ?", sub);
     if (u) return { token: await this.newSession(u.id), user: this.summary(u) };
     const pending = randomToken();
@@ -261,6 +271,7 @@ export class AccountsStore {
     if (!cleanName) return { error: "表示名を入れてください" };
     const iconError = this.checkIcon(icon);
     if (iconError) return { error: iconError };
+    if (this.isBanned(p.sub)) return { error: "このアカウントは利用できません" };
     if (this.first("SELECT id FROM users WHERE google_sub = ?", p.sub)) {
       return { error: "この Google アカウントはもう登録されています。ログインしてください" };
     }
@@ -297,6 +308,15 @@ export class AccountsStore {
     const u = this.first("SELECT icon, icon_type FROM users WHERE id = ? AND is_demo = 0", userId);
     if (!u || !u.icon) return null;
     return { type: u.icon_type, bytes: u.icon };
+  }
+
+  // 管理人による削除：Google でログインしていた人は、同じ Google アカウントで登録し直せなくする
+  banUser(userId) {
+    const u = this.first("SELECT google_sub FROM users WHERE id = ?", userId);
+    if (u?.google_sub) {
+      this.sql.exec("INSERT OR IGNORE INTO banned_google (sub, at) VALUES (?, ?)", u.google_sub, this.now());
+    }
+    this.deleteUser(userId);
   }
 
   // アカウントとログイン状態をすべて消す（本人による削除・デモの期限切れ）

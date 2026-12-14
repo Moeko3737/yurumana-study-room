@@ -158,6 +158,12 @@ npx wrangler secret put INVITE_CODE
 - プロフィール画面で付け替えられます（「なし」も選べます）。枠の絵は ChatGPT で作成。
 - 枠の追加は `public/js/frames.js` に1行足して、画像を `public/img/frames/` に置くだけ。
 
+## おやくそく・管理人メニュー
+
+- 使い方のルールは [おやくそく](public/rules.html)（`/rules.html`）。登録・ゲスト入室で同意したことになります。
+- 管理人は、部屋の中でほかの人のアイコンを押すと出るカードから「退室させる（1時間入れなくする・その人のチャットを消す）」「アカウントを削除（Google の人は同じアカウントで再登録不可）」ができます。
+- 管理人の設定：ログインした状態で `/api/me` を開いて自分の `id` を確認し、`npx wrangler secret put ADMIN_IDS` で登録（複数ならカンマ区切り）。
+
 ## お問い合わせ
 
 管理人：[Slack DM](https://zen-student.slack.com/team/U08G31WDFQD)（ZEN大学の学生用 Slack に入っている方が開けます）

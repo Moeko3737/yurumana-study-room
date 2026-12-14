@@ -10,13 +10,26 @@ const ICON = "data:image/png;base64,iVBORw0KGgo=";
 
 function makeEnv() {
   const store = new AccountsStore(fakeSql());
-  const room = { updateProfile() {}, kick() {}, isInArea: () => false, stats: () => ({}) };
+  const room = {
+    calls: [],
+    updateProfile() {},
+    kick(id) {
+      this.calls.push(["kick", id]);
+    },
+    timeout(id, min) {
+      this.calls.push(["timeout", id, min]);
+      return { until: Date.now() + min * 60000 };
+    },
+    isInArea: () => false,
+    stats: () => ({}),
+  };
   return {
     store,
     GOOGLE_CLIENT_ID: "client-123.apps.googleusercontent.com",
     GOOGLE_CLIENT_SECRET: "secret",
     ACCOUNTS: { idFromName: (n) => n, get: () => store },
     ROOM: { idFromName: (n) => n, get: () => room },
+    room,
   };
 }
 
@@ -129,4 +142,47 @@ test("Google：設定がないときはボタンを出さない", async () => {
   const go = browser(env);
   assert.equal((await (await go("/api/config")).json()).googleEnabled, false);
   assert.equal((await go("/api/auth/google/start")).status, 404);
+});
+
+async function googleSignup(env, go, sub, name) {
+  const st = new URL((await go("/api/auth/google/start")).headers.get("location")).searchParams.get("state");
+  fakeGoogle(env, sub);
+  const back = await go(`/api/auth/google/callback?state=${st}&code=abc`);
+  if (back.headers.get("location") !== "/?signup=google") return back.headers.get("location");
+  const r = await (await go("/api/register/google", { method: "POST", body: { name, icon: ICON } })).json();
+  return r.user;
+}
+
+test("管理人：ADMIN_IDS の人だけが退室・削除できる。削除した Google アカウントでは登録し直せない", async () => {
+  const env = makeEnv();
+  const admin = browser(env);
+  const troll = browser(env);
+  const other = browser(env);
+  const a = await googleSignup(env, admin, "sub-admin", "管理人");
+  const t = await googleSignup(env, troll, "sub-troll", "あらし");
+  await googleSignup(env, other, "sub-other", "ふつう");
+  env.ADMIN_IDS = ` ${a.id} , someone-else`;
+
+  assert.equal((await (await admin("/api/me")).json()).user.isAdmin, true);
+  assert.equal((await (await other("/api/me")).json()).user.isAdmin, false);
+
+  // 管理人でない人は使えない
+  const no = await other("/api/admin/remove", { method: "POST", body: { id: t.id, mode: "timeout" } });
+  assert.equal(no.status, 403);
+  // 自分は選べない
+  assert.equal((await admin("/api/admin/remove", { method: "POST", body: { id: a.id, mode: "timeout" } })).status, 400);
+
+  const to = await (await admin("/api/admin/remove", { method: "POST", body: { id: t.id, mode: "timeout" } })).json();
+  assert.ok(to.until > Date.now());
+  assert.deepEqual(env.room.calls.at(-1), ["timeout", t.id, 60]);
+
+  const del = await admin("/api/admin/remove", { method: "POST", body: { id: t.id, mode: "delete" } });
+  assert.equal(del.status, 200);
+  assert.deepEqual(env.room.calls.at(-1), ["kick", t.id]);
+  assert.equal((await (await troll("/api/me")).json()).user, null); // ログイン状態も消える
+
+  // 同じ Google アカウントで入り直そうとしても入れない
+  assert.equal(await googleSignup(env, troll, "sub-troll", "あらし2"), "/?auth=banned");
+  // ほかの人は今までどおり
+  assert.equal((await (await other("/api/me")).json()).user.name, "ふつう");
 });
