@@ -907,3 +907,8 @@ img { display: block; }
   opacity: 1; box-shadow: 0 0 0 4px rgba(127, 163, 107, .85), 0 0 14px rgba(127, 163, 107, .9);
 }
 .avatar.is-speaking.is-pulse .face-wrap::after { animation: ringPulse 1.2s ease 2; }
+
+/* PC では部屋をいつも画面内に収めるので、スクロールバーは出さない（出たり消えたりのチラつき防止） */
+@media (min-width: 761px) {
+  .stage { overflow: hidden; }
+}

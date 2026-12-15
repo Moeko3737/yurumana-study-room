@@ -220,7 +220,9 @@ export class RoomView {
       const pad = 16;
       // スマホでは上にエリア案内が重なるので、そのぶん空ける
       const top = MOBILE.matches ? 62 : pad;
-      let s = Math.min((w - pad * 2) / ROOM_W, (hgt - pad - top) / ROOM_H);
+      // 1px ぶん小さめに：ぴったりだと端数でスクロールバーが出たり消えたりして、
+      // （Windows ではスクロールバーが場所をとるので）大きさが変わり続けることがある
+      let s = Math.min((w - pad * 2 - 1) / ROOM_W, (hgt - pad - top - 1) / ROOM_H);
       // 縦長のスマホでは高さいっぱいに大きく表示し、横はスクロールで見る（アイコンを押しやすくする）
       if (MOBILE.matches) s = Math.max(s, Math.min(1, (hgt - pad - top) / ROOM_H));
       this.scale = s;
