@@ -85,7 +85,12 @@ export class RoomView {
     this.walkToken = 0;
     this.speakers = new Set();
     this.voiceState = "off";
-    this.bannerHidden = false;
+    // 上のエリア案内をたたんでいるか（端末ごとに覚えておく）
+    try {
+      this.bannerHidden = localStorage.getItem("ym-banner") === "folded";
+    } catch {
+      this.bannerHidden = false;
+    }
     this.destroyed = false;
     this.cleanups = [];
     this.ready = new Promise((r) => (this.resolveReady = r));
@@ -237,7 +242,8 @@ export class RoomView {
       Object.assign(this.sizer.style, {
         width: `${sw}px`,
         height: `${sh}px`,
-        margin: `${Math.max(top, (hgt - sh) / 2)}px ${Math.max(pad, (w - sw) / 2)}px ${pad}px`,
+        // スマホ・小さいタブレットの縦向きは、上の案内のすぐ下に寄せる（真ん中だと上がぽっかり空く）
+        margin: `${MOBILE.matches ? top : Math.max(top, (hgt - sh) / 2)}px ${Math.max(pad, (w - sw) / 2)}px ${pad}px`,
       });
     };
     resize();
@@ -746,7 +752,6 @@ export class RoomView {
     if (area === this.myArea) return this.renderBanner();
     const before = this.myArea;
     this.myArea = area;
-    this.bannerHidden = false;
 
     // 談話室に入ったら音声につなぎ、出たら切る
     if (this.config.voiceEnabled && !this.guest) {
@@ -793,19 +798,24 @@ export class RoomView {
     this.renderDock();
     const el = $("#area-banner");
     el.replaceChildren();
-    if (this.bannerHidden || !this.myArea) return;
+    if (!this.myArea) return;
     const a = areaInfo(this.myArea);
-    const close = h("button", "icon-btn", "✕");
-    close.setAttribute("aria-label", "案内を閉じる");
-    close.style.cssText = "float:right;width:26px;height:26px;font-size:13px;margin:-4px -6px 0 6px";
-    close.onclick = () => {
-      this.bannerHidden = true;
-      this.renderBanner();
-    };
+    // たたむ（︿）・ひらく（﹀）ボタン。たたんでもエリア名は見えるように
+    const folded = this.bannerHidden;
+    el.classList.toggle("is-folded", folded);
+    const toggle = h("button", "icon-btn banner-toggle");
+    toggle.type = "button";
+    toggle.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    toggle.setAttribute("aria-label", folded ? "案内をひらく" : "案内をたたむ");
+    toggle.setAttribute("aria-expanded", String(!folded));
+    toggle.title = folded ? "案内をひらく" : "案内をたたむ";
+    toggle.onclick = () => this.setBannerFolded(!folded);
     const title = h("button", "banner-title", `${a.emoji} ${a.name}`);
     title.type = "button";
-    title.onclick = () => el.classList.toggle("is-open"); // スマホでは押すと説明が開く
-    el.append(close, title);
+    // たたんでいるときは押すとひらく。スマホでは押すと説明が開く
+    title.onclick = () => (folded ? this.setBannerFolded(false) : el.classList.toggle("is-open"));
+    el.append(toggle, title);
+    if (folded) return;
     el.append(
       h(
         "div",
@@ -1449,6 +1459,14 @@ export class RoomView {
     this.renderDock();
   }
 
+  setBannerFolded(folded) {
+    this.bannerHidden = folded;
+    try {
+      localStorage.setItem("ym-banner", folded ? "folded" : "open");
+    } catch {}
+    this.renderBanner();
+  }
+
   // ---------- 談話室の大きいマイクボタン（通話アプリのように） ----------
   renderCall() {
     const bar = $("#call-bar");
@@ -1464,10 +1482,7 @@ export class RoomView {
       reopen.type = "button";
       reopen.title = "上の案内を出す";
       reopen.setAttribute("aria-label", "上の案内を出す");
-      reopen.onclick = () => {
-        this.bannerHidden = false;
-        this.renderBanner();
-      };
+      reopen.onclick = () => this.setBannerFolded(false);
       bar.replaceChildren(this.pomoBox(), reopen);
       return;
     }

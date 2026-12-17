@@ -915,3 +915,27 @@ img { display: block; }
 @media (min-width: 761px) {
   .stage { overflow: hidden; }
 }
+
+/* ---------- エリア案内：たたむ・ひらく ---------- */
+.banner-toggle { float: right; width: 28px; height: 28px; margin: -4px -6px 0 6px; color: var(--sub); display: grid; place-items: center; }
+.banner-toggle svg { transition: transform .2s ease; }
+.area-banner.is-folded .banner-toggle svg { transform: rotate(180deg); }
+.area-banner.is-folded { padding-top: 6px; padding-bottom: 6px; }
+@media (min-width: 761px) {
+  .area-banner.is-folded { height: auto; overflow: visible; }
+}
+@media (max-width: 760px) {
+  .area-banner.is-folded .banner-title::after { content: ""; }
+}
+
+/* ---------- タブレットの縦向き（iPad など）：チャットを横ではなく部屋の下に ----------
+   横にチャットを置くと部屋が半分くらいの大きさになり、上下が大きく空くため */
+@media (min-width: 761px) and (max-aspect-ratio: 1 / 1) {
+  .main { flex-direction: column; }
+  .stage-wrap { flex: none; }
+  .stage { flex: none; height: calc((100vw - 33px) * 0.64 + 33px); }
+  .chat { width: auto; flex: 1; min-height: 0; border-left: none; border-top: 1px solid var(--line); }
+  /* チャットを閉じたときは、部屋が下まで使う */
+  .app.chat-closed .stage-wrap { flex: 1; }
+  .app.chat-closed .stage { flex: 1; height: auto; }
+}
