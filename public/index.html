@@ -91,6 +91,7 @@
 
   <!-- 自習室 -->
   <div id="app" class="app" hidden>
+    <p class="sr-only">画面読み上げをお使いの方へ：上の「一覧から移動」ボタンで、行きたいエリアを選ぶと空いている席まで移動して座れます。入室やチャットなどのお知らせも読み上げます。</p>
     <header class="topbar">
       <div class="brand">ゆるまな<img src="/img/sprout.svg" alt="" width="22" height="17"><span>自習室</span><em class="beta" title="β版：いまは試しに動かしている段階です">β</em><em id="demo-badge" class="badge" hidden>ゲスト</em></div>
       <div class="top-actions">
@@ -105,7 +106,7 @@
 
     <div class="main">
       <section class="stage-wrap">
-        <div id="area-banner" class="area-banner" aria-live="polite"></div>
+        <div id="area-banner" class="area-banner" role="region" aria-label="いまいるエリアの案内"></div>
         <div id="stage" class="stage">
           <div id="room" class="room" aria-label="自習室の部屋"></div>
         </div>
@@ -127,7 +128,7 @@
           <button class="icon-btn chat-sound" type="button" aria-pressed="false" title="新着チャットの通知音">🔕</button>
           <button class="icon-btn chat-close" type="button" aria-label="チャットを閉じる">✕</button>
         </div>
-        <ol class="chat-log" aria-live="polite"></ol>
+        <ol class="chat-log" aria-label="チャットのメッセージ"></ol>
         <form class="chat-form">
           <textarea name="text" rows="1" maxlength="300" placeholder="メッセージ（Enterで送信）"></textarea>
           <button class="btn btn-primary btn-small" type="submit">送信</button>
@@ -311,5 +312,19 @@
   </div>
 
   <div id="toast" class="toast" role="status" hidden></div>
+  <!-- 画面読み上げ用のお知らせ（見た目には出ない） -->
+  <div id="sr-live" class="sr-only" aria-live="polite" aria-atomic="false"></div>
+
+  <!-- 場所の一覧から移動（読み上げ・キーボード・スマホで使いやすく） -->
+  <dialog id="places-dialog" class="dialog places" aria-labelledby="places-title">
+    <form method="dialog" class="form">
+      <h2 class="dialog-title" id="places-title">📋 場所を選んで移動</h2>
+      <p class="hint">選ぶと、そのエリアの空いている席まで歩いて座ります。</p>
+      <div class="places-list"></div>
+      <div class="dialog-actions">
+        <button class="btn btn-ghost" value="close" type="submit">閉じる</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

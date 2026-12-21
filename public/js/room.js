@@ -1,6 +1,6 @@
 // 部屋の中：描画・移動・着席・目標・参加者一覧・チャット・談話室の音声。
 
-import { AREAS, SEATS, MASCOTS, ROOM_W, ROOM_H, areaAt, areaInfo, clampPos, REACTIONS } from "./layout.js";
+import { AREAS, SEATS, MASCOTS, ROOM_W, ROOM_H, ENTRANCE, areaAt, areaInfo, clampPos, REACTIONS } from "./layout.js";
 import { Voice } from "./voice.js";
 import { api, toast } from "./util.js";
 import { occurrences, tokyoDate, hhmm, dayLabel } from "./live.js";
@@ -101,6 +101,7 @@ export class RoomView {
 
     this.voice = new Voice({
       onState: (s, msg) => {
+        if (s === "on" && this.voiceState !== "on") this.announce("音声につながりました。マイクはオフです。右下のマイクボタンでオンにできます");
         this.voiceState = s;
         if (s === "error" && msg) toast(msg);
         this.renderBanner();
@@ -174,6 +175,7 @@ export class RoomView {
 
     for (const a of AREAS) {
       const label = h("span", "area-label", `${a.emoji} ${a.name}`);
+      label.setAttribute("aria-hidden", "true"); // 読み上げでは「一覧から移動」と上の案内でエリアを伝える
       const pos = a.label || { x: a.rect.x + 16, y: a.rect.y + 14 };
       Object.assign(label.style, { left: `${pos.x}px`, top: `${pos.y}px` });
       room.append(label);
@@ -211,6 +213,9 @@ export class RoomView {
       el.type = "button";
       el.dataset.seat = s.id;
       el.setAttribute("aria-label", `${areaInfo(s.area).name}の席`);
+      // 読み上げでは46個の椅子を1つずつ読むより「📋 一覧から移動」が使いやすいので、椅子は読み上げ・Tab移動の対象から外す
+      el.setAttribute("aria-hidden", "true");
+      el.tabIndex = -1;
       Object.assign(el.style, { left: `${s.x}px`, top: `${s.y}px` });
       room.append(el);
     }
@@ -369,6 +374,10 @@ export class RoomView {
         break;
       }
       case "join":
+        if (data.member.id !== this.me.id && !this.members.has(data.member.id)) {
+          this.announce(`${data.member.name}さんが入室しました（${areaInfo(data.member.area).name}）`);
+        }
+      // fall through
       case "update":
         if (data.force || (data.instant && data.member.id === this.me.id)) {
           this.walkToken++; // 歩いている途中なら止める
@@ -380,13 +389,16 @@ export class RoomView {
         this.renderSeats();
         if (data.member.id === this.me.id) this.onMyAreaChange();
         break;
-      case "leave":
+      case "leave": {
+        const gone = this.members.get(data.id);
+        if (gone && gone.id !== this.me.id) this.announce(`${gone.name}さんが退室しました`);
         this.members.delete(data.id);
         this.avatars.get(data.id)?.remove();
         this.avatars.delete(data.id);
         this.renderPeople();
         this.renderSeats();
         break;
+      }
       case "chat":
         this.addChat(data.msg);
         break;
@@ -444,6 +456,7 @@ export class RoomView {
     let el = this.avatars.get(m.id);
     if (!el) {
       el = h("div", "avatar");
+      el.setAttribute("aria-hidden", "true"); // だれがどこにいるかは、下の参加者一覧で読み上げる
       if (isMe) {
         el.classList.add("is-me");
         el.id = "me-avatar";
@@ -653,6 +666,64 @@ export class RoomView {
     if (best) this.sitAt(best);
   }
 
+  // ---------- 画面読み上げ ----------
+  // 読み上げソフトだけに届くお知らせ（見た目と音には出ない）
+  announce(text) {
+    const box = $("#sr-live");
+    if (!box || !text) return;
+    const p = document.createElement("p");
+    p.textContent = text;
+    box.append(p);
+    while (box.childElementCount > 5) box.firstElementChild.remove();
+    setTimeout(() => p.remove(), 15000);
+  }
+
+  // 場所の一覧：エリアごとの人数と空き席。選ぶと空いている席まで歩いて座る
+  openPlaces() {
+    const d = $("#places-dialog");
+    const list = $(".places-list", d);
+    list.replaceChildren();
+    const me = this.members.get(this.me.id);
+    const members = [...this.members.values()];
+    const taken = new Set(members.filter((m) => m.seat).map((m) => m.seat));
+    for (const a of AREAS) {
+      const here = members.filter((m) => m.area === a.id);
+      const seats = SEATS.filter((s) => s.area === a.id);
+      const free = seats.filter((s) => !taken.has(s.id));
+      const names = here.map((m) => (m.id === this.me.id ? "自分" : m.name)).join("、");
+      const b = h("button", "btn place-btn");
+      b.type = "button";
+      const mine = me?.area === a.id;
+      b.append(
+        h("span", "place-name", `${a.emoji} ${a.name}${mine ? "（いまここ）" : ""}`),
+        h("span", "place-meta", `${here.length}人${names ? `（${names}）` : ""}・空き${free.length}席`)
+      );
+      b.disabled = !free.length && !(me?.seat && seats.some((s) => s.id === me.seat));
+      b.onclick = () => {
+        d.close();
+        if (me?.seat && seats.some((s) => s.id === me.seat)) return this.announce("もうこのエリアの席に座っています");
+        // いまいる場所からいちばん近い空き席へ
+        const target = free.slice().sort((p, q) => Math.hypot(p.x - me.x, p.y - me.y) - Math.hypot(q.x - me.x, q.y - me.y))[0];
+        if (!target) return;
+        if (me?.seat) this.send({ t: "stand" });
+        this.announce(`${a.name}の空いている席へ移動します`);
+        this.walkTo(target.x, target.y);
+      };
+      list.append(b);
+    }
+    if (me?.seat) {
+      const up = h("button", "btn btn-ghost place-btn", "🚶 席を立って通路へもどる");
+      up.type = "button";
+      up.onclick = () => {
+        d.close();
+        this.send({ t: "stand" });
+        this.walkTo(ENTRANCE.x, ENTRANCE.y);
+      };
+      list.append(up);
+    }
+    d.showModal();
+  }
+
   goToSeat(seatId) {
     const who = this.occupiedBy(seatId);
     if (who && who.id === this.me.id) return;
@@ -664,6 +735,7 @@ export class RoomView {
   sitAt(seat) {
     const me = this.members.get(this.me.id);
     this.send({ t: "sit", seat: seat.id });
+    this.announce(seat.booth ? `ブース${seat.booth}に座りました` : `${areaInfo(seat.area).name}の席に座りました`);
     if (this.guest) return;
     const area = areaInfo(seat.area);
     this.openGoalDialog({
@@ -752,6 +824,10 @@ export class RoomView {
     if (area === this.myArea) return this.renderBanner();
     const before = this.myArea;
     this.myArea = area;
+    if (before) {
+      const others = [...this.members.values()].filter((m) => m.area === area && m.id !== this.me.id);
+      this.announce(`${areaInfo(area).name}に入りました。${others.length ? `${others.map((m) => m.name).join("、")}さんがいます` : "ほかにはだれもいません"}`);
+    }
 
     // 談話室に入ったら音声につなぎ、出たら切る
     if (this.config.voiceEnabled && !this.guest) {
@@ -784,6 +860,7 @@ export class RoomView {
     try {
       await this.voice.setMic(on);
       this.send({ t: "mic", on });
+      this.announce(on ? "マイクをオンにしました。みんなに声が聞こえます" : "マイクをオフにしました");
     } catch (e) {
       toast(
         e && e.name === "NotAllowedError"
@@ -814,7 +891,10 @@ export class RoomView {
     title.type = "button";
     // たたんでいるときは押すとひらく。スマホでは押すと説明が開く
     title.onclick = () => (folded ? this.setBannerFolded(false) : el.classList.toggle("is-open"));
-    el.append(toggle, title);
+    const places = h("button", "btn btn-small btn-ghost places-open", "📋 一覧から移動");
+    places.type = "button";
+    places.onclick = () => this.openPlaces();
+    el.append(toggle, title, places);
     if (folded) return;
     el.append(
       h(
@@ -1169,6 +1249,8 @@ export class RoomView {
     areaTab.textContent = hasAreaChat ? `${info.emoji} ${info.short || info.name}` : "このエリア";
     for (const t of document.querySelectorAll(".chat-tabs .tab")) {
       t.classList.toggle("is-active", t.dataset.ch === this.chatTab);
+      t.setAttribute("role", "tab");
+      t.setAttribute("aria-selected", String(t.dataset.ch === this.chatTab));
     }
   }
 
@@ -1306,6 +1388,7 @@ export class RoomView {
     const chatOpen = !this.app.classList.contains("chat-closed");
     if (visible) this.renderChat();
     const relevant = m.ch === "all" || m.ch === this.myArea;
+    if (relevant && m.uid !== this.me.id) this.announce(`チャット、${m.name}さん：${m.text}`);
     if (relevant && m.uid !== this.me.id && soundSetting() === "on" && Date.now() - (this.lastChime || 0) > 2500) {
       this.lastChime = Date.now();
       chime();
