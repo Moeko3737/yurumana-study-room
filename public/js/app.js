@@ -4,7 +4,7 @@ import { fileToIcon } from "./image.js";
 import { RoomView, applyFrame } from "./room.js";
 import { Tutorial } from "./tutorial.js";
 import { api, toast } from "./util.js";
-import { loadStats, todayBlock, share } from "./stats.js";
+import { loadStats, todayBlock, share, saveImage } from "./stats.js";
 import { wireSlackLinks } from "./contact.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -348,7 +348,15 @@ function initLogout() {
         btn.className = "btn btn-small btn-ghost";
         btn.textContent = "💬 Slackでシェア";
         btn.onclick = () => share(stats);
-        summary.replaceChildren(todayBlock(stats), btn);
+        const img = document.createElement("button");
+        img.type = "button";
+        img.className = "btn btn-small btn-ghost";
+        img.textContent = "🖼 画像で保存";
+        img.onclick = () => saveImage(stats);
+        const row = document.createElement("div");
+        row.className = "summary-actions";
+        row.append(btn, img);
+        summary.replaceChildren(todayBlock(stats), row);
       })
       .catch(() => {});
     $(".hint", dialog).textContent = demo

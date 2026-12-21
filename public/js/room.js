@@ -27,7 +27,7 @@ export function applyFrame(wrap, id) {
   }
   if (img.getAttribute("src") !== f.src) img.src = f.src;
 }
-import { loadStats, renderStats, share, fmt } from "./stats.js";
+import { loadStats, renderStats, share, fmt, saveImage } from "./stats.js";
 
 const IDLE_ASK_MS = 2 * 60 * 60 * 1000; // 座ったまま2時間なにも触らなかったら「まだいる？」
 const IDLE_WAIT_MS = 15 * 60 * 1000; // 返事がなければ15分後に席を立つ
@@ -1751,6 +1751,7 @@ export class RoomView {
   initStats() {
     this.on($("#stats-btn"), "click", () => this.openStats());
     this.on($("#stats-dialog .share-btn"), "click", () => this.lastStats && share(this.lastStats));
+    this.on($("#stats-dialog .save-img-btn"), "click", () => this.lastStats && saveImage(this.lastStats));
   }
 
   async openStats() {
