@@ -1649,9 +1649,12 @@ export class RoomView {
   cheerButton(m, small = false) {
     if (this.guest || m.id === this.me.id || !m.goal) return null;
     const done = (m.cheers || []).some((c) => c.uid === this.me.id);
-    const b = h("button", `cheer ${small ? "cheer-small" : ""} ${done ? "is-done" : ""}`, done ? "📣 応援済み" : "📣 応援");
+    // 一覧のカードでは、目標の文字を読めるように 📣 だけの小さいボタンにする
+    const label = small ? (done ? "📣✓" : "📣") : done ? "📣 応援済み" : "📣 応援";
+    const b = h("button", `cheer ${small ? "cheer-small" : ""} ${done ? "is-done" : ""}`, label);
     b.type = "button";
     b.disabled = done;
+    b.title = done ? "応援済み" : "応援する";
     b.setAttribute("aria-label", done ? `${m.name}さんを応援済み` : `${m.name}さんの目標を応援する`);
     b.onclick = (e) => {
       e.stopPropagation();

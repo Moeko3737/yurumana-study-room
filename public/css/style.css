@@ -952,3 +952,8 @@ img { display: block; }
 .places-open { margin-left: 8px; }
 .summary-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .stats .dialog-actions { flex-wrap: wrap; }
+
+/* 一覧カード：応援ボタンは小さい丸に、カードは少し広く */
+.person .cheer-small { padding: 0; min-width: 30px; height: 30px; border-radius: 999px; font-size: 13px; display: grid; place-items: center; }
+.person .cheer-small.is-done { min-width: 38px; font-size: 12px; }
+@media (min-width: 761px) { .person { width: 236px; } }
