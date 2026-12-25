@@ -18,6 +18,16 @@ const CHAT_KEEP_MS = 24 * 60 * 60 * 1000; // チャットは24時間で消える
 const CHAT_KEEP_COUNT = 50; // 1チャンネルあたり最新50件まで
 export const EMPTY_CLEAR_MS = 3 * 60 * 60 * 1000; // 誰もいなくなって3時間たったら、チャットを消す
 
+// メッセージの大きさの上限（チャット300字でも余裕のある大きさ）
+export const MAX_MESSAGE = 8 * 1024;
+// 送れる回数：{ n 回 / ms ミリ秒 }。歩くときは 0.09 秒ごとに位置を送るので、全体は多めに
+export const RATE_LIMITS = {
+  any: { n: 80, ms: 5000 },
+  chat: { n: 6, ms: 10000 },
+  react: { n: 20, ms: 10000 },
+  cheer: { n: 10, ms: 10000 },
+};
+
 export class RoomCore {
   constructor(ctx, classes = LIVE_CLASSES) {
     this.ctx = ctx;
@@ -407,9 +417,29 @@ export class RoomCore {
     this.broadcast({ t: "attend", occ: msg.occ, on, who: { uid: member.id, name: member.name, icon: member.icon } });
   }
 
+  // 1つのつなぎで、短い時間に送れるメッセージの数（荒らし・いたずら対策）
+  overLimit(ws, kind, now = Date.now()) {
+    const lim = RATE_LIMITS[kind] || RATE_LIMITS.any;
+    const all = (this.rates ||= new WeakMap());
+    const mine = all.get(ws) || {};
+    const list = (mine[kind] || []).filter((t) => now - t < lim.ms);
+    if (list.length >= lim.n) {
+      mine[kind] = list;
+      all.set(ws, mine);
+      return true;
+    }
+    list.push(now);
+    mine[kind] = list;
+    all.set(ws, mine);
+    return false;
+  }
+
   message(ws, raw) {
     const att = ws.deserializeAttachment();
     if (!att || att.replaced) return;
+    const size = typeof raw === "string" ? raw.length : raw.byteLength;
+    if (size > MAX_MESSAGE) return; // 大きすぎるものは読まない
+    if (this.overLimit(ws, "any")) return; // 送りすぎは、だまって捨てる
     let msg;
     try {
       msg = JSON.parse(typeof raw === "string" ? raw : new TextDecoder().decode(raw));
@@ -423,6 +453,9 @@ export class RoomCore {
     if (att.guest && msg && msg.goal !== undefined) delete msg.goal; // 座るときの目標も書けない
     if (msg && msg.t === "attend") return this.attend(ws, att.member, msg);
     if (msg && msg.t === "cheer") return this.cheer(ws, att.member, msg);
+    if (msg && (msg.t === "chat" || msg.t === "react" || msg.t === "cheer") && this.overLimit(ws, msg.t)) {
+      return this.send(ws, { t: "error", message: "少しゆっくり送ってください🌱" });
+    }
     if (msg && msg.t === "react") return this.react(ws, att.member, msg);
     if (msg && msg.t === "frame") return this.setFrame(ws, att, msg);
 

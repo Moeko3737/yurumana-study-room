@@ -9,6 +9,8 @@ const DAY = 24 * 60 * 60 * 1000;
 const SESSION_DAYS = 30;
 const DEMO_HOURS = 24;
 const MAX_ICON_BYTES = 150 * 1024;
+const HOUR = 60 * 60 * 1000;
+export const SIGNUP_LIMIT = 20; // 同じ IP から1時間に20回まで（家族や寮で同じ回線でも困らない数）
 const ICON_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const LOGIN_ID_RE = /^[a-zA-Z0-9_-]{3,20}$/;
 const LOCK_AFTER = 10; // 連続で失敗したらしばらくロック
@@ -51,6 +53,11 @@ export class AccountsStore {
     sql.exec(`CREATE TABLE IF NOT EXISTS banned_google (
       sub TEXT PRIMARY KEY,
       at INTEGER NOT NULL
+    )`);
+    // 登録・ゲスト入室の回数制限（IP アドレスそのものは保存せず、ハッシュだけを1時間）
+    sql.exec(`CREATE TABLE IF NOT EXISTS signup_rate (
+      key TEXT NOT NULL,
+      ts INTEGER NOT NULL
     )`);
     sql.exec(`CREATE TABLE IF NOT EXISTS pending_google (
       token_hash TEXT PRIMARY KEY,
@@ -238,6 +245,17 @@ export class AccountsStore {
 
   // ---------- Google でログイン ----------
   // 登録済みならログイン。まだなら「登録待ち」の券を出す
+  // 同じ場所（IP）から1時間に limit 回まで。超えたら false
+  allowSignup(key, limit = SIGNUP_LIMIT) {
+    if (!key) return true;
+    const now = this.now();
+    this.sql.exec("DELETE FROM signup_rate WHERE ts < ?", now - HOUR);
+    const n = this.first("SELECT COUNT(*) AS n FROM signup_rate WHERE key = ?", key)?.n || 0;
+    if (n >= limit) return false;
+    this.sql.exec("INSERT INTO signup_rate (key, ts) VALUES (?, ?)", key, now);
+    return true;
+  }
+
   isBanned(sub) {
     return Boolean(this.first("SELECT sub FROM banned_google WHERE sub = ?", sub));
   }

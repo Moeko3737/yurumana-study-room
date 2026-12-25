@@ -3,7 +3,7 @@
 
 import { livekitToken } from "./livekit.js";
 import { googleEnabled, authUrl, exchangeCode } from "./google.js";
-import { randomToken } from "./crypto.js";
+import { randomToken, sha256Hex } from "./crypto.js";
 import { LIVE_CLASSES } from "./live-schedule.js";
 import { classId } from "../public/js/live.js";
 
@@ -87,6 +87,14 @@ export function room(env) {
   return env.ROOM.get(env.ROOM.idFromName("main"));
 }
 
+// 登録・ゲスト入室を、同じ場所から短い時間にたくさんされないように（IP はハッシュにしてから渡す）
+const TOO_MANY = "短い時間に登録が続いています。少し時間をおいてから試してください";
+async function signupAllowed(env, request) {
+  const ip = request.headers.get("cf-connecting-ip");
+  if (!ip) return true;
+  return accounts(env).allowSignup(await sha256Hex(`signup:${ip}`));
+}
+
 // 管理人（ADMIN_IDS に書いたユーザーID。カンマ区切り。wrangler secret で登録）
 export function isAdmin(env, user) {
   if (!user || user.isDemo) return false;
@@ -159,6 +167,7 @@ export async function handle(request, env) {
   }
 
   if (path === "/api/register/google" && method === "POST") {
+    if (!(await signupAllowed(env, request))) return fail(TOO_MANY, 429);
     const body = await readJson(request);
     if (!body) return fail("入力を読み取れませんでした");
     if (env.INVITE_CODE && body.inviteCode !== env.INVITE_CODE) return fail("招待コードが違います");
@@ -175,6 +184,7 @@ export async function handle(request, env) {
   }
 
   if (path === "/api/register" && method === "POST") {
+    if (!(await signupAllowed(env, request))) return fail(TOO_MANY, 429);
     const body = await readJson(request);
     if (!body) return fail("入力を読み取れませんでした");
     if (env.INVITE_CODE && body.inviteCode !== env.INVITE_CODE) {
@@ -200,6 +210,7 @@ export async function handle(request, env) {
   }
 
   if (path === "/api/demo" && method === "POST") {
+    if (!(await signupAllowed(env, request))) return fail(TOO_MANY, 429);
     const result = await accounts(env).createDemo();
     return json({ user: result.user }, 200, { "set-cookie": sessionCookie(result.token, url) });
   }

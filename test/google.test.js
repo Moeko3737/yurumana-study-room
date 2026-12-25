@@ -49,8 +49,8 @@ function fakeGoogle(env, sub, overrides = {}) {
 // ブラウザのように Cookie をためておく
 function browser(env) {
   const jar = new Map();
-  return async (path, { method = "GET", body } = {}) => {
-    const headers = new Headers({ origin: ORIGIN });
+  return async (path, { method = "GET", body, headers: extra = {} } = {}) => {
+    const headers = new Headers({ origin: ORIGIN, ...extra });
     if (jar.size) headers.set("cookie", [...jar].map(([k, v]) => `${k}=${v}`).join("; "));
     if (body) headers.set("content-type", "application/json");
     const res = await handle(new Request(ORIGIN + path, { method, headers, body: body && JSON.stringify(body) }), env);
@@ -185,4 +185,16 @@ test("管理人：ADMIN_IDS の人だけが退室・削除できる。削除し�
   assert.equal(await googleSignup(env, troll, "sub-troll", "あらし2"), "/?auth=banned");
   // ほかの人は今までどおり
   assert.equal((await (await other("/api/me")).json()).user.name, "ふつう");
+});
+
+test("登録・ゲスト入室は、同じ IP から1時間に20回まで", async () => {
+  const env = makeEnv();
+  const go = browser(env);
+  let last;
+  for (let i = 0; i < 21; i++) {
+    last = await go("/api/demo", { method: "POST", headers: { "cf-connecting-ip": "203.0.113.7" } });
+  }
+  assert.equal(last.status, 429);
+  const other = await go("/api/demo", { method: "POST", headers: { "cf-connecting-ip": "198.51.100.2" } });
+  assert.equal(other.status, 200);
 });

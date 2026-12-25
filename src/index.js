@@ -21,6 +21,10 @@ export class Accounts extends DurableObject {
   createDemo() {
     return this.store.createDemo();
   }
+
+  allowSignup(key) {
+    return this.store.allowSignup(key);
+  }
   getSession(token) {
     return this.store.getSession(token);
   }

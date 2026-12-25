@@ -654,3 +654,22 @@ test("お正月の枠：12/26〜1/7 に3日勉強するともらえる", () => {
   sql.exec("INSERT INTO study_log (uid, date, area, sec) VALUES ('u-n', '2027-01-03', 'pomodoro', 90)");
   assert.ok(room.grantFrames("u-n").includes("newyear"));
 });
+
+test("荒らし対策：大きすぎるメッセージは読まず、チャットの連投は止める", () => {
+  const ctx = fakeRoomCtx();
+  const room = new RoomCore(ctx);
+  const a = new FakeSocket();
+  const b = new FakeSocket();
+  room.accept(a, alice);
+  room.accept(b, bob);
+  room.message(a, JSON.stringify({ t: "chat", ch: "all", text: "x".repeat(9000) }));
+  assert.equal(b.sent.filter((m) => m.t === "chat").length, 0);
+  for (let i = 0; i < 8; i++) room.message(a, JSON.stringify({ t: "chat", ch: "all", text: `れんとう${i}` }));
+  assert.equal(b.sent.filter((m) => m.t === "chat").length, 6);
+  assert.match(a.last("error").message, /ゆっくり/);
+  // 歩く位置の送信（0.09秒ごと）くらいでは止まらない
+  const c = new FakeSocket();
+  room.accept(c, { id: "u-c", name: "しー", icon: "/x" });
+  for (let i = 0; i < 55; i++) room.message(c, JSON.stringify({ t: "move", x: 600, y: 380 + (i % 5) }));
+  assert.equal(c.sent.filter((m) => m.t === "error").length, 0);
+});
