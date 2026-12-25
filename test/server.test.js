@@ -642,3 +642,15 @@ test("チャットのリアクション：押すとつき、もう一度押す�
   room.accept(d, { id: "u-d", name: "でぃー", icon: "/x" });
   assert.deepEqual(d.sent[0].chat.all[0].reactions["👍"].map((w) => w.uid), ["u-alice"]);
 });
+
+test("お正月の枠：12/26〜1/7 に3日勉強するともらえる", () => {
+  const ctx = fakeRoomCtx();
+  const room = new RoomCore(ctx);
+  const sql = ctx.storage.sql;
+  for (const [date, sec] of [["2026-12-25", 600], ["2026-12-26", 600], ["2026-12-31", 120]]) {
+    sql.exec("INSERT INTO study_log (uid, date, area, sec) VALUES ('u-n', ?, 'study', ?)", date, sec);
+  }
+  assert.ok(!room.grantFrames("u-n").includes("newyear")); // 12/25 は期間外
+  sql.exec("INSERT INTO study_log (uid, date, area, sec) VALUES ('u-n', '2027-01-03', 'pomodoro', 90)");
+  assert.ok(room.grantFrames("u-n").includes("newyear"));
+});

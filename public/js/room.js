@@ -26,6 +26,7 @@ export function applyFrame(wrap, id) {
     wrap.append(img);
   }
   if (img.getAttribute("src") !== f.src) img.src = f.src;
+  img.style.transform = f.scale ? `translate(-50%, -50%) scale(${f.scale})` : "";
 }
 import { loadStats, renderStats, share, fmt, saveImage } from "./stats.js";
 
@@ -1044,7 +1045,7 @@ export class RoomView {
     $(".gift-face img:not(.frame)", d).src = this.me.icon;
     applyFrame($(".gift-face", d), id);
     $(".gift-name", d).textContent = `「${f.name}」の枠`;
-    $(".gift-how", d).textContent = f.id === "starter" ? "自習室へようこそ！ はじめての枠をどうぞ🌱" : `${f.how.replace("ともらえます", "")}、おめでとう！`;
+    $(".gift-how", d).textContent = f.gift || (f.id === "starter" ? "自習室へようこそ！ はじめての枠をどうぞ🌱" : `${f.how.replace("ともらえます", "")}、おめでとう！`);
     d.onclose = () => {
       if (d.returnValue === "wear") {
         this.wearFrame(id);
